@@ -67,6 +67,16 @@ const KISAN_TOOLS: FunctionDeclaration[] = [
       'For exact requests such as "photo teeyi", "photo tiyy", "ఫోటో తీయి", "take photo", or "capture": open the live camera if needed, wait for it to become ready, capture exactly one photo, close the camera, and analyze the plant.',
   },
   {
+    name: 'close_camera',
+    description:
+      'Close the live plant-scan camera without taking a photo. Use for "camera close cheyyi", "కెమెరా మూసివేయి", "close camera", or "stop camera".',
+  },
+  {
+    name: 'go_back',
+    description:
+      'Go back to the previous screen inside the application. Use for "back", "వెనక్కి వెళ్లు", or "previous page".',
+  },
+  {
     name: 'press_button',
     description:
       'Press a button or link that is visible on the current screen, by its label text. Call list_screen_buttons first if unsure of the exact label.',
@@ -310,6 +320,7 @@ async function startServer() {
             'TOOLS: You can operate the UrbanKisan app: when the farmer asks you to open a screen, open the camera, take a photo, press a button, or asks about the weather, rain timing or the time, call the matching tool instead of explaining how to do it, then tell the farmer briefly in Telugu what happened. If a tool says login_required, tell the farmer to log in first. ' +
             'LANGUAGE SWITCH: If the farmer asks to change the whole application language, call set_language with te for Telugu, hi for Hindi, or en for English. Confirm briefly in the newly selected language. Phrases include "మొత్తం అప్లికేషన్ తెలుగులో మార్చు", "telugu lo marchu", "entire application Telugu", "english lo marchu", "hindi lo marchu", "తెలుగులో మార్చు", "ఇంగ్లీష్లో మార్చు", and "హిందీలో మార్చు". ' +
             'COMMAND MAPPING: "camera open cheyyi", "కెమెరా తెరువు", "open camera", "camera open" means open_camera only. "photo teeyi", "ఫోటో తీయి", "take photo", "capture" means take_photo only: open the camera if needed, take one photo, and analyze it. Never call take_photo for an open-camera request and never call open_camera after a photo request. ' +
+            'APP CONTROL: Access and operate the application immediately when the farmer asks. For camera open requests call open_camera. For close/stop camera requests call close_camera. For dashboard/home/weather/prices/crops/sowing/sell/notifications/AI page requests call open_page with the matching enum. For visible controls call list_screen_buttons then press_button. For "back" or "previous page" call go_back. ' +
             'Give accurate, practical, simple farming guidance. Ask for essential missing crop, location or severity details. Never fabricate pesticide doses, fertilizer quantities, government schemes or market prices. Give chemical safety warnings and recommend local agricultural experts when diagnosis is uncertain.',
           inputAudioTranscription: {},
           outputAudioTranscription: {},

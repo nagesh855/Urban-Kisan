@@ -585,6 +585,18 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         }
         return { ...(await camera.capture()) };
       }
+      case 'close_camera': {
+        if (!farmer) return needLogin();
+        if (window.location.pathname !== '/scan') go('/scan');
+        const camera = await waitForCameraController(8000);
+        if (!camera) return { ok: false, error: 'The camera page did not open.' };
+        camera.close();
+        return { ok: true, note: 'The live camera is closed.' };
+      }
+      case 'go_back': {
+        window.history.back();
+        return { ok: true, note: 'Went back to the previous screen.' };
+      }
       case 'press_button':
         return pressScreenButton(String(args.label || ''));
       case 'list_screen_buttons':
