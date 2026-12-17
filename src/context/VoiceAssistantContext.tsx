@@ -737,9 +737,28 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     }, 500);
   };
 
+  const ensurePlaybackAudio = () => {
+    let context = playbackContextRef.current;
+    if (!context) {
+      context = new AudioContext();
+      playbackContextRef.current = context;
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0.6;
+      analyser.connect(context.destination);
+      playbackAnalyserRef.current = analyser;
+      analyserBufferRef.current = new Float32Array(analyser.fftSize);
+    }
+    if (context.state === 'suspended') {
+      void context.resume().catch(() => undefined);
+    }
+    return context;
+  };
+
   const startConversation = async (wakeText: string) => {
     if (activeRef.current || !enabledRef.current) return;
     stopWake(); // one microphone at a time
+    ensurePlaybackAudio();
     if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) {
       setError(TE_ERRORS.noSupport);
       setVoiceState('error');
@@ -754,7 +773,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       .trim();
     pendingFirstTurnRef.current =
       isExactKisanWakeText(wakeText) || remainder.split(/\s+/).filter(Boolean).length < 2
-        ? null
+        ? wakeAcknowledgementTurn(wakeText)
         : wakeText.trim();
 
     activeRef.current = true;
@@ -931,15 +950,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    const playbackContext = new AudioContext();
-    playbackContextRef.current = playbackContext;
+    const playbackContext = ensurePlaybackAudio();
     resumeWhenAllowed(playbackContext);
-    const playbackAnalyser = playbackContext.createAnalyser();
-    playbackAnalyser.fftSize = 1024;
-    playbackAnalyser.smoothingTimeConstant = 0.6;
-    playbackAnalyser.connect(playbackContext.destination);
-    playbackAnalyserRef.current = playbackAnalyser;
-    analyserBufferRef.current = new Float32Array(playbackAnalyser.fftSize);
 
     const floatToPcm16 = (input: Float32Array, sampleRate: number) => {
       const downsampleRatio = sampleRate / 16000;
@@ -1042,6 +1054,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
           raised={raised}
           onActivate={() => {
             setNeedsTap(false);
+            ensurePlaybackAudio();
             if (!activeRef.current && !wakeRef.current) startWakeRef.current();
           }}
         />
