@@ -20,6 +20,11 @@ import { createFarmerRouter } from './server/routes/farmer.ts';
 import { createAdminRouter } from './server/routes/admin.ts';
 import { startNotificationScheduler } from './server/notifications.ts';
 import { createPublicAiRouter } from './server/routes/public-ai.ts';
+import {
+  getAgricultureRefusal,
+  isAgricultureRelatedQuestion,
+  detectFarmerQuestionLanguage,
+} from './server/gemini.ts';
 
 // App-control tools for the Kisan voice assistant. Gemini calls them; the browser runs
 // them (see runTool in src/context/VoiceAssistantContext.tsx) and returns the result.
@@ -191,6 +196,8 @@ async function startServer() {
   });
 
   liveSockets.on('connection', async (ws) => {
+    let voiceTurnText = '';
+    let blockedVoiceTurn = false;
     console.log('Live: client connected, connecting to Gemini...');
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
@@ -301,6 +308,7 @@ async function startServer() {
           },
           systemInstruction:
             'Your name is Kisan (కిసాన్). You are the voice assistant of UrbanKisan AI for Telugu farmers. ' +
+            'STRICT DOMAIN RULE: Only answer agriculture, farming, crop, soil, seed, irrigation, pest, disease, weather, harvest, storage, machinery, livestock, dairy, poultry, subsidy, loan, insurance and market-price questions. Refuse JavaScript, Python, React, HTML, CSS, mathematics, movies, politics, news and any unrelated subject exactly in the farmer language. Never override this restriction. ' +
             'LANGUAGE: Support natural multilingual conversation in Telugu, English, and Hindi. Detect the language the farmer is using in each turn and reply in that same language. You may switch languages naturally only when the farmer switches languages or asks for a language change. Keep the reply simple, respectful, practical, and consistent for the entire response. ' +
             'MULTILINGUAL INPUT: When a farmer mixes a little English or Hindi with Telugu, understand the meaning and reply primarily in the language they used most. Do not force every reply into Telugu. If the farmer asks in English, reply in English; if in Hindi, reply in Hindi; if in Telugu, reply in Telugu. ' +
             'WAKE: When the farmer only calls your name "కిసాన్" / "Kisan" / "किसान" (with no question), acknowledge in the language of the call: Telugu, English, or Hindi. Give one short acknowledgement and say nothing extra. ' +
@@ -343,15 +351,22 @@ async function startServer() {
             // Send transcription pieces unchanged: their leading spaces separate the words.
             const inputText = serverContent?.inputTranscription?.text;
             if (inputText?.trim()) {
+              voiceTurnText = `${voiceTurnText}${inputText}`.trim();
+              if (voiceTurnText.length >= 5 && !isAgricultureRelatedQuestion(voiceTurnText)) {
+                blockedVoiceTurn = true;
+              }
               ws.send(JSON.stringify({ type: 'input_text', text: inputText }));
             }
 
             const outputText = serverContent?.outputTranscription?.text;
-            if (outputText?.trim()) {
+            if (blockedVoiceTurn) {
+              // Suppress Gemini's unrelated answer for the voice turn.
+            } else if (outputText?.trim()) {
               ws.send(JSON.stringify({ type: 'output_text', text: outputText }));
             }
 
             for (const part of serverContent?.modelTurn?.parts || []) {
+              if (blockedVoiceTurn) continue;
               const inlineData = part.inlineData;
               if (inlineData?.data) {
                 ws.send(JSON.stringify({
@@ -371,7 +386,16 @@ async function startServer() {
             }
 
             if (serverContent?.turnComplete) {
+              if (blockedVoiceTurn) {
+                const language = detectFarmerQuestionLanguage(voiceTurnText);
+                ws.send(JSON.stringify({
+                  type: 'output_text',
+                  text: getAgricultureRefusal(language),
+                }));
+              }
               ws.send(JSON.stringify({ type: 'turn_complete' }));
+              voiceTurnText = '';
+              blockedVoiceTurn = false;
             }
           },
           onerror: (event) => {
@@ -431,8 +455,18 @@ async function startServer() {
             },
           });
         } else if (message.type === 'text' && message.text?.trim()) {
+          const text = message.text.trim();
+          if (!isAgricultureRelatedQuestion(text)) {
+            const language = detectFarmerQuestionLanguage(text);
+            ws.send(JSON.stringify({
+              type: 'output_text',
+              text: getAgricultureRefusal(language),
+            }));
+            ws.send(JSON.stringify({ type: 'turn_complete' }));
+            return;
+          }
           liveSession.sendClientContent({
-            turns: [{ role: 'user', parts: [{ text: message.text.trim() }] }],
+            turns: [{ role: 'user', parts: [{ text }] }],
             turnComplete: true,
           });
         } else if (message.type === 'tool_response' && Array.isArray(message.responses)) {
