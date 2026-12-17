@@ -5,8 +5,8 @@
  * pages for the farmer. It owns:
  *  - the single Gemini Live session over the existing /api/live WebSocket
  *    (one microphone stream, PCM in/out, decodeAndQueuePcm playback queue);
- *  - the idle "Kisan" wake-word check (short utterances checked by Gemini via
- *    /api/public-ai/wake; no browser SpeechRecognition, so no network-error retry loop);
+ *  - the idle "Kisan" wake-word check (local browser speech recognition so wake
+ *    detection does not consume Gemini REST quota);
  *  - the app-control tools Gemini can call: open a page, open the camera, take a photo,
  *    press a button, read the weather and the time;
  *  - the floating avatar, shown on every page.
@@ -615,9 +615,9 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   const startConversationRef = useRef<(wakeText: string) => void>(() => undefined);
 
   /**
-   * Idle listener: detects short utterances by loudness and asks Gemini
-   * (/api/public-ai/wake) whether the speaker called "Kisan". Other names are ignored.
-   */
+  * Idle listener: detects loud speech locally and uses browser speech recognition
+  * to accept only the exact "Kisan" wake word.
+  */
   const startWake = async () => {
     if (!mountedRef.current || !enabledRef.current || activeRef.current || wakeRef.current) return;
     wakeWantedRef.current = true;
@@ -658,18 +658,60 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     const checkUtterance = async (clip: Float32Array[]) => {
       inFlight = true;
       try {
-        const response = await fetch('/api/public-ai/wake', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ audioBase64: encodeWavBase64(clip, 16000), mimeType: 'audio/wav' }),
+        const speechWindow = window as Window & {
+          SpeechRecognition?: new () => {
+            lang: string;
+            continuous: boolean;
+            interimResults: boolean;
+            maxAlternatives: number;
+            onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+            onerror: (() => void) | null;
+            onend: (() => void) | null;
+            start: () => void;
+          };
+          webkitSpeechRecognition?: new () => {
+            lang: string;
+            continuous: boolean;
+            interimResults: boolean;
+            maxAlternatives: number;
+            onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+            onerror: (() => void) | null;
+            onend: (() => void) | null;
+            start: () => void;
+          };
+        };
+        const Recognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+        if (!Recognition) {
+          setWakeStatus('waiting');
+          return;
+        }
+        const recognition = new Recognition();
+        recognition.lang = 'en-IN';
+        recognition.continuous = false;
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 3;
+        const heard = await new Promise<string>((resolve) => {
+          let resolved = false;
+          recognition.onresult = (event) => {
+            if (resolved) return;
+            resolved = true;
+            const alternatives = Array.from(event.results[0] || [])
+              .map((result) => result.transcript)
+              .filter(Boolean);
+            resolve(alternatives.find((text) => isExactKisanWakeText(text)) || alternatives[0] || '');
+          };
+          recognition.onerror = () => resolve('');
+          recognition.onend = () => resolve('');
+          try {
+            recognition.start();
+          } catch {
+            resolve('');
+          }
         });
-        const data = (await response.json()) as { transcript?: string; calledKisan?: boolean };
-        if (!response.ok) return;
-        const heard = data.transcript?.trim() || '';
         if (heard) setWakeHeard(heard);
         // Cooldown after a conversation, and "కిసాన్ ఆపు" while idle, never start one.
         const coolingDown = Date.now() - lastEndedAtRef.current < WAKE_COOLDOWN_MS;
-        if (data.calledKisan && isExactKisanWakeText(heard) && !coolingDown && !isStopPhrase(heard) && wakeRef.current && !activeRef.current) {
+        if (isExactKisanWakeText(heard) && !coolingDown && !isStopPhrase(heard) && wakeRef.current && !activeRef.current) {
           stopWake();
           startConversationRef.current(heard || 'Kisan');
         }
