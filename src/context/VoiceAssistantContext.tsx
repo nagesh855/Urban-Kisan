@@ -296,6 +296,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   const socketRef = useRef<WebSocket | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
   const micReaderRef = useRef<MicReader | null>(null);
+  const voiceRecognitionRef = useRef<{ start: () => void; stop: () => void } | null>(null);
   const playbackContextRef = useRef<AudioContext | null>(null);
   const playbackAnalyserRef = useRef<AnalyserNode | null>(null);
   const analyserBufferRef = useRef<Float32Array<ArrayBuffer> | null>(null);
@@ -333,10 +334,52 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       speechFallbackTimerRef.current = null;
     }
   };
+  const speakWithBrowserFallback = (text: string, language: LanguageCode) => {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = localeOf(language);
+    utterance.rate = 0.95;
+    utterance.onstart = () => setVoiceState('speaking');
+    utterance.onend = () => {
+      if (activeRef.current) setVoiceState('listening');
+    };
+    window.speechSynthesis.speak(utterance);
+  };
 
   const nextId = () => {
     idCounterRef.current += 1;
     return Date.now() * 100 + idCounterRef.current;
+  };
+
+  const ensurePlaybackAudio = () => {
+    let context = playbackContextRef.current;
+    if (!context) {
+      context = new AudioContext();
+      playbackContextRef.current = context;
+    }
+    if (context.state === 'suspended') void context.resume().catch(() => undefined);
+    return context;
+  };
+
+  const playSpeechAudio = async (base64: string, mimeType: string, language: LanguageCode) => {
+    const context = playbackContextRef.current || ensurePlaybackAudio();
+    try {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      const decoded = await context.decodeAudioData(bytes.buffer.slice(0));
+      const source = context.createBufferSource();
+      source.buffer = decoded;
+      source.connect(context.destination);
+      setVoiceState('speaking');
+      source.onended = () => {
+        if (activeRef.current) setVoiceState('listening');
+      };
+      source.start();
+    } catch {
+      speakWithBrowserFallback('I could not play the voice answer.', language);
+    }
   };
 
   // ------------------------------------------------------------ playback
@@ -417,19 +460,6 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     return Math.sqrt(sum / buffer.length);
   }, []);
 
-  const speakWithBrowserFallback = (text: string, language: LanguageCode) => {
-    if (!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = localeOf(language);
-    utterance.rate = 0.95;
-    utterance.onstart = () => setVoiceState('speaking');
-    utterance.onend = () => {
-      if (activeRef.current) setVoiceState('listening');
-    };
-    window.speechSynthesis.speak(utterance);
-  };
-
   const speakGreeting = (greeting: string) => {
     const language = detectLanguage(greeting);
     const answer =
@@ -453,6 +483,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     clearSpeechFallbackTimer();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     stopPlayback();
+    voiceRecognitionRef.current?.stop();
+    voiceRecognitionRef.current = null;
     micReaderRef.current?.stop();
     micReaderRef.current = null;
     micStreamRef.current?.getTracks().forEach((track) => track.stop());
@@ -754,7 +786,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
             const alternatives = Array.from(event.results[0] || [])
               .map((result) => result.transcript)
               .filter(Boolean);
-            resolve(alternatives.find((text) => isExactKisanWakeText(text)) || alternatives[0] || '');
+            resolve(alternatives.find((text) => isExactKisanWakeText(text) || isKisanGreetingText(text)) || alternatives[0] || '');
           };
           recognition.onerror = () => resolve('');
           recognition.onend = () => resolve('');
@@ -850,12 +882,15 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     const remainder = wakeText
       .replace(/^.*?(kisaa?n|kissaa?n|కిసాన్|కిసాను|కిసన్|किसान|किसन)[\s,.!?]*/iu, '')
       .trim();
-    pendingFirstTurnRef.current =
-      isExactKisanWakeText(wakeText) || isKisanGreetingText(wakeText)
-        ? (isGreetingOnlyText(remainder) ? remainder : null)
-        : !remainder
-        ? null
-        : wakeText.trim();
+    if (isExactKisanWakeText(wakeText)) {
+      pendingFirstTurnRef.current = null;
+    } else if (isKisanGreetingText(wakeText) || isGreetingOnlyText(remainder) || isGreetingOnlyText(wakeText)) {
+      pendingFirstTurnRef.current = 'Hi';
+    } else if (remainder) {
+      pendingFirstTurnRef.current = wakeText.trim();
+    } else {
+      pendingFirstTurnRef.current = null;
+    }
 
     activeRef.current = true;
     setActive(true);
@@ -889,6 +924,68 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     }
     micStreamRef.current = stream;
     setPermissionStatus('Microphone permission granted');
+
+    const speechWindow = window as Window & {
+      SpeechRecognition?: new () => {
+        lang: string;
+        continuous: boolean;
+        interimResults: boolean;
+        onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        continuous: boolean;
+        interimResults: boolean;
+        onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+    };
+    const Recognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+    if (Recognition) {
+      const recognition = new Recognition();
+      recognition.lang = 'en-IN';
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      recognition.onresult = (event) => {
+        for (let i = event.results.length - 1; i >= 0; i -= 1) {
+          const result = event.results[i];
+          const first = result[0];
+          if (!first?.transcript) continue;
+          const transcript = first.transcript.trim();
+          if (!transcript) continue;
+          const language = /[ఀ-౿]/u.test(transcript)
+            ? 'te'
+            : /[ऀ-ॿ]/u.test(transcript)
+              ? 'hi'
+              : 'en';
+          void processVoiceUtterance([], transcript, language);
+          break;
+        }
+      };
+      recognition.onerror = () => undefined;
+      recognition.onend = () => {
+        if (activeRef.current) {
+          try {
+            recognition.start();
+          } catch {
+            // Recognition may be suspended while the browser is speaking.
+          }
+        }
+      };
+      voiceRecognitionRef.current = recognition;
+      try {
+        recognition.start();
+      } catch {
+        voiceRecognitionRef.current = null;
+      }
+    }
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = new WebSocket(`${protocol}//${window.location.host}/api/live`);
@@ -1065,18 +1162,152 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       return new Uint8Array(buffer);
     };
 
-    // Do not stream microphone audio while Kisan is talking or during the short echo tail.
-    // This prevents the assistant's own voice from becoming a "past answer" user turn.
-    micReaderRef.current = startMicReader(stream, 1024, (input, sampleRate) => {
-      if (!activeRef.current || socket.readyState !== WebSocket.OPEN) return;
-      const pcm = floatToPcm16(input, sampleRate);
-      let binary = '';
-      for (let i = 0; i < pcm.length; i += 1) binary += String.fromCharCode(pcm[i]);
-      socket.send(JSON.stringify({ type: 'audio', audioBase64: btoa(binary) }));
+    let restNoise = 0.01;
+    let restSpeaking = false;
+    let restSpeechMs = 0;
+    let restSilenceMs = 0;
+    let restChunks: Float32Array[] = [];
+    let restPreRoll: Float32Array[] = [];
+    let restInFlight = false;
+
+    micReaderRef.current = startMicReader(stream, 2048, (input, sampleRate) => {
+      if (!activeRef.current) return;
+      const ratio = sampleRate / 16000;
+      const down = new Float32Array(Math.floor(input.length / ratio));
+      let sum = 0;
+      for (let i = 0; i < down.length; i += 1) {
+        const sample = input[Math.round(i * ratio)] || 0;
+        down[i] = sample;
+        sum += sample * sample;
+      }
+      const rms = Math.sqrt(sum / Math.max(1, down.length));
+      const frameMs = (down.length / 16000) * 1000;
+      const threshold = Math.max(0.02, restNoise * 3);
+
+      if (!restSpeaking) {
+        restPreRoll.push(down);
+        if (restPreRoll.length > 3) restPreRoll.shift();
+        if (rms > threshold) {
+          restSpeaking = true;
+          restChunks = [...restPreRoll];
+          restSpeechMs = frameMs;
+          restSilenceMs = 0;
+        } else {
+          restNoise = restNoise * 0.95 + rms * 0.05;
+        }
+        return;
+      }
+
+      restChunks.push(down);
+      restSpeechMs += frameMs;
+      restSilenceMs = rms > threshold * 0.6 ? 0 : restSilenceMs + frameMs;
+      if (restSilenceMs >= 600 || restSpeechMs >= 6000) {
+        const voicedMs = restSpeechMs - restSilenceMs;
+        const utteranceChunks = restChunks;
+        restSpeaking = false;
+        restChunks = [];
+        restPreRoll = [];
+        restSpeechMs = 0;
+        restSilenceMs = 0;
+        if (voicedMs >= 250 && !restInFlight && !voiceRecognitionRef.current) {
+          restInFlight = true;
+          void processVoiceUtterance(utteranceChunks).finally(() => {
+            restInFlight = false;
+          });
+        }
+      }
     });
   };
   startConversationRef.current = (wakeText: string) => {
     void startConversation(wakeText);
+  };
+
+  const processVoiceUtterance = async (
+    chunks: Float32Array[],
+    spokenTranscript?: string,
+    spokenLanguage?: LanguageCode
+  ) => {
+    if (!activeRef.current) return;
+    setVoiceState('processing');
+    const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    if (!spokenTranscript && total < 1600) {
+      if (activeRef.current) setVoiceState('listening');
+      return;
+    }
+
+    let transcript = spokenTranscript?.trim() || '';
+    let language: LanguageCode = spokenLanguage || 'en';
+
+    if (!transcript) {
+      const wavBase64 = encodeWavBase64(chunks, 16000);
+      try {
+        const transcribeResponse = await fetch('/api/public-ai/transcribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ audioBase64: wavBase64, mimeType: 'audio/wav' }),
+        });
+        if (transcribeResponse.ok) {
+          const result = (await transcribeResponse.json()) as { transcript?: string; language?: LanguageCode };
+          transcript = result.transcript?.trim() || '';
+          if (result.language === 'te' || result.language === 'hi' || result.language === 'en') {
+            language = result.language;
+          }
+        }
+      } catch {
+        transcript = '';
+      }
+    }
+
+    if (!transcript) {
+      if (activeRef.current) setVoiceState('listening');
+      return;
+    }
+
+    setCurrentLanguage(language);
+    setMessages((previous) => [
+      ...previous,
+      { id: nextId(), role: 'user', text: transcript, language },
+    ]);
+
+    try {
+      const askResponse = await fetch('/api/public-ai/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: transcript, language }),
+      });
+      const askData = (await askResponse.json()) as { answer?: string; error?: string };
+      const answer = askData.answer?.trim();
+      if (!askResponse.ok || !answer) throw new Error(askData.error || 'Could not get answer.');
+
+      setMessages((previous) => [
+        ...previous,
+        { id: nextId(), role: 'assistant', text: answer, language },
+      ]);
+
+      const speechResponse = await fetch('/api/public-ai/speech', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: answer, language }),
+      });
+      if (speechResponse.ok) {
+        const speechData = (await speechResponse.json()) as { audioBase64?: string; mimeType?: string };
+        if (speechData.audioBase64) {
+          await playSpeechAudio(speechData.audioBase64, speechData.mimeType || 'audio/wav', language);
+          return;
+        }
+      }
+      speakWithBrowserFallback(answer, language);
+    } catch (error) {
+      console.error('[Kisan] Voice REST flow failed:', error);
+      speakWithBrowserFallback(
+        language === 'te'
+          ? 'క్షమించండి, ఇప్పుడు వివరంగా చెప్పలేకపోతున్నాను.'
+          : language === 'hi'
+            ? 'क्षमा करें, अभी विस्तृत उत्तर नहीं दे सकता हूं।'
+            : 'Sorry, I could not get the answer right now.',
+        language
+      );
+    }
   };
 
   // ------------------------------------------------------------ lifecycle

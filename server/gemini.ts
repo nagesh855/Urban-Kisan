@@ -317,6 +317,31 @@ export function isAgricultureRelatedQuestion(question: string): boolean {
  return false;
 }
 
+export function getLocalAgricultureAnswer(question: string, language: LanguageCode): string | null {
+  const text = question.toLowerCase();
+  if (/\bpaddy\b|\brice\b|వరి|धान/u.test(text) && /\bgrow|cultivat|how|ఏలా|ఎలా/u.test(text)) {
+    if (language === 'te') return 'వరి పండించడానికి విత్తన చెల్లుబాటు చూసి నర్సరీలో విత్తండి, 25–30 రోజుల తర్వాత బాగా పూడిక చేసిన పొలంలో నాటండి. స్థిరమైన నీటి పొర ఉంచండి, అవసరమైన ఎరువులు ఇవ్వండి, తెగుళ్లు-కీటకాలను నియంత్రించండి మరియు గింజలు గోధుమ రంగు వచ్చినప్పుడు కోయండి.';
+    if (language === 'hi') return 'धान उगाने के लिए अच्छी गुणवत्ता वाले बीज चुनें, नर्सरी में अंकुर तैयार करें और 25–30 दिन बाद गिले, पुदी हुई जमीन में रोपें। फसल में जरूरी पानी और पोषक तत्व देते रहें, कीट-रोग नियंत्रित करें और दाने सुनहरे होने पर कटाई करें।';
+    return 'To grow paddy, select good seed, prepare a nursery, and transplant seedlings after 25 to 30 days into puddled soil. Maintain suitable water, apply required nutrients, control pests and diseases, and harvest when the grains turn golden.';
+  }
+  if (/tomato.*disease|disease.*tomato|టమాట.*రోగ|tamatar.*rog/u.test(text)) {
+    if (language === 'te') return 'టమాటా ఆకు వ్యాధికి ముందుగా దెబ్బతిన్న ఆకులను తొలగించండి, మొక్కల మధ్య గాలి ప్రసరణ ఉండేలా చూడండి. పాదాల వద్ద నీరు నింపకుండా డ్రిప్ నీరు ఇవ్వండి. తక్కువ శక్తి దెబ్బకు నిమ్మ-వేప నూనె వంటి సురక్షిత పద్ధతులు ప్రయత్నించండి. పరిస్థితి తీవ్రమైతే స్థానిక వ్యవసాయ అధికారిని సంప్రదించండి.';
+    if (language === 'hi') return 'टमाटर के रोग के लिए प्रभावित पत्तियां हटाएं, पौधों के बीच हवा का प्रवाह रखें और पत्तों पर पानी न लगने दें। हल्के संक्रमण में नीम आधारित जैविक विकल्प आजमाएं। गंभीर स्थिति में स्थानीय कृषि विशेषज्ञ से सलाह लें।';
+    return 'For tomato leaf disease, remove affected leaves, improve airflow, avoid wetting the foliage, and use a suitable organic treatment for mild disease. If symptoms spread rapidly, consult a local agricultural expert for diagnosis.';
+  }
+  if (/fertilizer.*chilli|chilli.*fertilizer|ఎరువు.*మిరప|मिर्च.*खाद/u.test(text)) {
+    if (language === 'te') return 'మిరప మొక్కకు నాటేటప్పుడు మంచి కంపోస్ట్ లేదా సేంద్రియ ఎరువు ఇవ్వండి. వృద్ధి సమయంలో సమతుల్య NPK మాత్రమే భూమి పరీక్ష మరియు స్థానిక పద్ధతుల ఆధారంగా ఇవ్వండి. అధిక నత్రజని మొక్కకు ఆకులను పెంచి పంట తగ్గించవచ్చు.';
+    if (language === 'hi') return 'मिर्च की पौध के लिए शुरुआत में अच्छी कंपोस्ट दें। बढ़ती अवस्था में मिट्टी परीक्षण और स्थानीय सलाह के अनुसार संतुलित NPK दें। अत्यधिक नाइट्रोजन से बचें क्योंकि इससे फल कम हो सकते हैं।';
+    return 'Use well-decomposed compost at planting. During growth, apply a balanced NPK fertilizer based on soil test results and local guidance. Avoid excess nitrogen, which can reduce fruiting.';
+  }
+  if (/government.*subsid|subsid.*farmer|సబ్సిడ|सब्सिड/u.test(text)) {
+    if (language === 'te') return 'రైతు సబ్సిడీలు రాష్ట్రం, పంట, బినియోగం మరియు అభ్యర్థి ప్రొఫైల్ ఆధారంగా మారుతాయి. మీ జిల్లా వ్యవసాయ కార్యాలయం లేదా అధికారిక రైతు పోర్టల్ ద్వారా వర్తమాన PM-KISAN, వ్యవసాయ యంత్రాలు, విత్తనాలు మరియు పంట బీమా పథకాలు తెలుసుకోండి.';
+    if (language === 'hi') return 'किसान सब्सिडी राज्य, फसल और योजना के आधार पर अलग होती है। जिला कृषि कार्यालय या आधिकारिक किसान पोर्टल पर PM-KISAN, बीज, उपकरण और फसल बीमा की वर्तमान योजना देखें।';
+    return 'Farmer subsidies vary by state and scheme. Check your district agriculture office or official farmer portal for current PM-KISAN, seed, machinery and crop-insurance programs.';
+  }
+  return null;
+}
+
 export async function askFarmingAssistant(params: {
   question: string;
   language: LanguageCode;
@@ -330,6 +355,8 @@ export async function askFarmingAssistant(params: {
   if (!isAgricultureRelatedQuestion(params.question)) {
     return getAgricultureRefusal(params.language);
   }
+  const localAnswer = getLocalAgricultureAnswer(params.question, params.language);
+  if (localAnswer) return localAnswer;
   const ai = getGeminiClient();
   const answerLanguage = params.language;
   const langPrompt = getLanguageInstruction(answerLanguage);
