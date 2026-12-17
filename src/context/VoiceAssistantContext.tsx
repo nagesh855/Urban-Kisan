@@ -329,11 +329,38 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   const goodbyeTimerRef = useRef<number | null>(null);
   const welcomeRequestRef = useRef(false);
   const welcomePlayingRef = useRef(false);
+  const speechFallbackTimerRef = useRef<number | null>(null);
+  const receivedLiveAudioRef = useRef(false);
   const clearGoodbyeTimer = () => {
     if (goodbyeTimerRef.current !== null) {
       window.clearTimeout(goodbyeTimerRef.current);
       goodbyeTimerRef.current = null;
     }
+  };
+  const clearSpeechFallbackTimer = () => {
+    if (speechFallbackTimerRef.current !== null) {
+      window.clearTimeout(speechFallbackTimerRef.current);
+      speechFallbackTimerRef.current = null;
+    }
+  };
+  const speakWithBrowserFallback = (text: string, language: LanguageCode, onEnd?: () => void) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      if (activeRef.current) setVoiceState('listening');
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = localeOf(language);
+    utterance.rate = 0.95;
+    utterance.onstart = () => setVoiceState('speaking');
+    utterance.onend = () => {
+      if (activeRef.current) setVoiceState('listening');
+      onEnd?.();
+    };
+    utterance.onerror = () => {
+      if (activeRef.current) setVoiceState('listening');
+    };
+    window.speechSynthesis.speak(utterance);
   };
 
   const nextId = () => {
@@ -359,6 +386,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
 
   const decodeAndQueuePcm = (base64: string, mimeType: string) => {
     if (!awaitingResponseRef.current) return;
+    receivedLiveAudioRef.current = true;
+    clearSpeechFallbackTimer();
     if (playedAudioChunksRef.current.has(base64)) return;
     playedAudioChunksRef.current.add(base64);
     const binary = atob(base64);
@@ -438,10 +467,19 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       const speechData = (await speechResponse.json()) as { audioBase64?: string; mimeType?: string };
       if (speechData.audioBase64) {
         decodeAndQueuePcm(speechData.audioBase64, speechData.mimeType || 'audio/wav');
+      } else {
+        speakWithBrowserFallback(answer, language);
       }
     } catch (error) {
       console.error('[Kisan] Greeting response failed:', error);
-      if (activeRef.current) setVoiceState('listening');
+      const language = greetingLanguage;
+      const answer =
+        language === 'te'
+          ? 'నమస్కారం! నేను కిసాన్. మీకు ఏ విధంగా సహాయం చేయగలను?'
+          : language === 'hi'
+            ? 'नमस्ते! मैं किसन हूं। मैं आपकी खेती में किस प्रकार सहायता कर सकता हूं?'
+            : "Hi! I'm Kisan. How can I help you with your farming today?";
+      speakWithBrowserFallback(answer, language);
     }
   };
 
@@ -459,6 +497,10 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   // ------------------------------------------------------------ session teardown
 
   const releaseResources = () => {
+    clearSpeechFallbackTimer();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
     stopPlayback();
     micReaderRef.current?.stop();
     micReaderRef.current = null;
@@ -907,10 +949,18 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       console.error('[Kisan] Welcome voice failed:', error);
       welcomeRequestRef.current = false;
       welcomePlayingRef.current = false;
-      if (enabledRef.current && !activeRef.current && !wakeRef.current) {
-        setVoiceState('idle');
-        startWakeRef.current();
-      }
+      speakWithBrowserFallback(
+        'స్వాగతం రైతు గారు! నేను కిసాన్. మీకు ఏ విధంగా సహాయం చేయగలను?',
+        'te',
+        () => {
+          welcomePlayingRef.current = false;
+          welcomePlayedInModule = true;
+          if (enabledRef.current && !activeRef.current && !wakeRef.current) {
+            setVoiceState('idle');
+            startWakeRef.current();
+          }
+        }
+      );
     }
   };
 
@@ -941,6 +991,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     setMessages([]);
     lastAssistantTextRef.current = '';
     micMutedUntilRef.current = 0;
+    receivedLiveAudioRef.current = false;
     playedAudioChunksRef.current.clear();
     inputTurnTextRef.current = '';
     outputTextRef.current = '';
@@ -986,6 +1037,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         // "Connected" only after the server confirms the Gemini Live session.
         setLiveStatus('Connected');
         setVoiceState('listening');
+        receivedLiveAudioRef.current = false;
         const firstTurn = pendingFirstTurnRef.current;
         pendingFirstTurnRef.current = null;
         if (firstTurn && socket.readyState === WebSocket.OPEN) {
@@ -1028,6 +1080,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         }
         if (inputTurnTextRef.current.length === 0) {
           stopPlayback();
+          clearSpeechFallbackTimer();
+          receivedLiveAudioRef.current = false;
           playedAudioChunksRef.current.clear();
           outputTextRef.current = '';
           outputMessageIdRef.current = null;
@@ -1079,6 +1133,13 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
           outputMessageIdRef.current = id;
           return [...previous, { id, role: 'assistant', text: fullText, language: detected }];
         });
+        clearSpeechFallbackTimer();
+        speechFallbackTimerRef.current = window.setTimeout(() => {
+          speechFallbackTimerRef.current = null;
+          if (activeRef.current && !receivedLiveAudioRef.current && outputTextRef.current.trim()) {
+            speakWithBrowserFallback(outputTextRef.current.trim(), detected);
+          }
+        }, 2200);
         // Text alone never switches to 'speaking'; playback of the audio does.
       } else if (message.type === 'audio' && message.audioBase64) {
         decodeAndQueuePcm(message.audioBase64, message.mimeType || 'audio/pcm;rate=24000');
