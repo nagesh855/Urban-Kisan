@@ -88,6 +88,9 @@ const VoiceAssistantContext = createContext<VoiceAssistantValue | undefined>(und
 
 const detectLanguage = (text: string): LanguageCode => {
   if (/[ఀ-౿]/u.test(text)) return 'te';
+  if (/[஀-௿]/u.test(text)) return 'en';
+  if (/[ಕ-೯]/u.test(text)) return 'en';
+  if (/[ഀ-ൿ]/u.test(text)) return 'en';
   if (/[ऀ-ॿ]/u.test(text)) return 'hi';
   return 'en';
 };
@@ -188,7 +191,7 @@ const isExactKisanWakeText = (text: string) => {
     .replace(/[^\p{L}\p{M}\p{N}\s]/gu, '')
     .replace(/\s+/g, ' ')
     .trim();
-  return ['kisan', 'kisaan', 'kissan', 'కిసాన్', 'కిసను', 'किसान', 'किसन'].includes(normalized);
+  return ['kisan', 'కిసాన్', 'किसान'].includes(normalized);
 };
 
 /** 16 kHz mono float samples -> base64 WAV (for the wake check). */
@@ -483,9 +486,9 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         if (requested !== 'te' && requested !== 'hi' && requested !== 'en') {
           return { ok: false, error: 'Unsupported language.' };
         }
-        await syncLanguagePreference(requested);
-        setCurrentLanguage(requested);
-        handledLanguageSwitchRef.current = requested;
+        await syncLanguagePreference(requested as LanguageCode);
+        setCurrentLanguage(requested as LanguageCode);
+        handledLanguageSwitchRef.current = requested as LanguageCode;
         return {
           ok: true,
           language: requested,
