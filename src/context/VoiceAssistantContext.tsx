@@ -753,9 +753,9 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       .replace(/^.*?(kisaa?n|kissaa?n|కిసాన్|కిసాను|కిసన్|किसान|किसन)[\s,.!?]*/iu, '')
       .trim();
     pendingFirstTurnRef.current =
-      remainder.split(/\s+/).filter(Boolean).length >= 2
-        ? wakeText.trim()
-        : wakeAcknowledgementTurn(wakeText);
+      isExactKisanWakeText(wakeText) || remainder.split(/\s+/).filter(Boolean).length < 2
+        ? null
+        : wakeText.trim();
 
     activeRef.current = true;
     setActive(true);
@@ -1041,7 +1041,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
           getOutputLevel={getOutputLevel}
           raised={raised}
           onActivate={() => {
-            if (!activeRef.current) startConversationRef.current('Kisan');
+            setNeedsTap(false);
+            if (!activeRef.current && !wakeRef.current) startWakeRef.current();
           }}
         />
       )}
