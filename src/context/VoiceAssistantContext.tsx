@@ -191,6 +191,20 @@ const isExactKisanWakeText = (text: string) => {
   return ['kisan', 'kisaan', 'kissan', 'కిసాన్', 'కిసను', 'किसान', 'किसन'].includes(normalized);
 };
 
+const isKisanGreetingText = (text: string) => {
+  const normalized = compact(text);
+  return [
+    'hikisan',
+    'hellokisan',
+    'హాయ్కిసాన్',
+    'namastekisan',
+    'నమస్కారంకిసాన్',
+  ].includes(normalized);
+};
+
+const isGreetingOnlyText = (text: string) =>
+  ['hi', 'hello', 'hey', 'namaste', 'నమస్కారం', 'నమస్తే', 'नमस्ते'].includes(compact(text));
+
 /** 16 kHz mono float samples -> base64 WAV (for the wake check). */
 const encodeWavBase64 = (chunks: Float32Array[], sampleRate: number) => {
   const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
@@ -305,10 +319,18 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   const lastEndedAtRef = useRef(0);
   const wakeRestartTimerRef = useRef<number | null>(null);
   const goodbyeTimerRef = useRef<number | null>(null);
+  const speechFallbackTimerRef = useRef<number | null>(null);
+  const receivedLiveAudioRef = useRef(false);
   const clearGoodbyeTimer = () => {
     if (goodbyeTimerRef.current !== null) {
       window.clearTimeout(goodbyeTimerRef.current);
       goodbyeTimerRef.current = null;
+    }
+  };
+  const clearSpeechFallbackTimer = () => {
+    if (speechFallbackTimerRef.current !== null) {
+      window.clearTimeout(speechFallbackTimerRef.current);
+      speechFallbackTimerRef.current = null;
     }
   };
 
@@ -335,6 +357,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
 
   const decodeAndQueuePcm = (base64: string, mimeType: string) => {
     if (!awaitingResponseRef.current) return;
+    receivedLiveAudioRef.current = true;
+    clearSpeechFallbackTimer();
     if (playedAudioChunksRef.current.has(base64)) return;
     playedAudioChunksRef.current.add(base64);
     const binary = atob(base64);
@@ -393,9 +417,41 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     return Math.sqrt(sum / buffer.length);
   }, []);
 
+  const speakWithBrowserFallback = (text: string, language: LanguageCode) => {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = localeOf(language);
+    utterance.rate = 0.95;
+    utterance.onstart = () => setVoiceState('speaking');
+    utterance.onend = () => {
+      if (activeRef.current) setVoiceState('listening');
+    };
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const speakGreeting = (greeting: string) => {
+    const language = detectLanguage(greeting);
+    const answer =
+      language === 'te'
+        ? 'నమస్కారం! నేను కిసాన్. మీకు ఏ విధంగా సహాయం చేయగలను?'
+        : language === 'hi'
+          ? 'नमस्ते! मैं किसन हूं। मैं आपकी खेती में किस प्रकार सहायता कर सकता हूं?'
+          : "Hi! I'm Kisan. How can I help you with your farming today?";
+    const id = nextId();
+    setMessages((previous) => [
+      ...previous,
+      { id, role: 'user', text: greeting, language },
+      { id: nextId(), role: 'assistant', text: answer, language },
+    ]);
+    speakWithBrowserFallback(answer, language);
+  };
+
   // ------------------------------------------------------------ session teardown
 
   const releaseResources = () => {
+    clearSpeechFallbackTimer();
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     stopPlayback();
     micReaderRef.current?.stop();
     micReaderRef.current = null;
@@ -711,7 +767,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         if (heard) setWakeHeard(heard);
         // Cooldown after a conversation, and "కిసాన్ ఆపు" while idle, never start one.
         const coolingDown = Date.now() - lastEndedAtRef.current < WAKE_COOLDOWN_MS;
-        if (isExactKisanWakeText(heard) && !coolingDown && !isStopPhrase(heard) && wakeRef.current && !activeRef.current) {
+        if ((isExactKisanWakeText(heard) || isKisanGreetingText(heard)) && !coolingDown && !isStopPhrase(heard) && wakeRef.current && !activeRef.current) {
           stopWake();
           startConversationRef.current(heard || 'Kisan');
         }
@@ -795,7 +851,9 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       .replace(/^.*?(kisaa?n|kissaa?n|కిసాన్|కిసాను|కిసన్|किसान|किसन)[\s,.!?]*/iu, '')
       .trim();
     pendingFirstTurnRef.current =
-      isExactKisanWakeText(wakeText) || !remainder
+      isExactKisanWakeText(wakeText) || isKisanGreetingText(wakeText)
+        ? (isGreetingOnlyText(remainder) ? remainder : null)
+        : !remainder
         ? null
         : wakeText.trim();
 
@@ -850,13 +908,18 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         // "Connected" only after the server confirms the Gemini Live session.
         setLiveStatus('Connected');
         setVoiceState('listening');
+        receivedLiveAudioRef.current = false;
         const firstTurn = pendingFirstTurnRef.current;
         pendingFirstTurnRef.current = null;
         if (firstTurn && socket.readyState === WebSocket.OPEN) {
-          awaitingResponseRef.current = true;
-          playedAudioChunksRef.current.clear();
-          lastOutputChunkRef.current = '';
-          socket.send(JSON.stringify({ type: 'text', text: firstTurn }));
+          if (isGreetingOnlyText(firstTurn)) {
+            speakGreeting(firstTurn);
+          } else {
+            awaitingResponseRef.current = true;
+            playedAudioChunksRef.current.clear();
+            lastOutputChunkRef.current = '';
+            socket.send(JSON.stringify({ type: 'text', text: firstTurn }));
+          }
         }
       } else if (message.type === 'barge_in') {
         stopPlayback();
@@ -939,6 +1002,13 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
           outputMessageIdRef.current = id;
           return [...previous, { id, role: 'assistant', text: fullText, language: detected }];
         });
+        clearSpeechFallbackTimer();
+        speechFallbackTimerRef.current = window.setTimeout(() => {
+          speechFallbackTimerRef.current = null;
+          if (activeRef.current && !receivedLiveAudioRef.current && outputTextRef.current.trim()) {
+            speakWithBrowserFallback(outputTextRef.current.trim(), detected);
+          }
+        }, 2200);
         // Text alone never switches to 'speaking'; playback of the audio does.
       } else if (message.type === 'audio' && message.audioBase64) {
         decodeAndQueuePcm(message.audioBase64, message.mimeType || 'audio/pcm;rate=24000');
