@@ -285,8 +285,8 @@ async function startServer() {
             automaticActivityDetection: {
               startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
               endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW,
-              prefixPaddingMs: 300,
-              silenceDurationMs: 800,
+              prefixPaddingMs: 150,
+              silenceDurationMs: 450,
             },
           },
           // Lets Kisan stay silent when what it hears is not a request meant for it.

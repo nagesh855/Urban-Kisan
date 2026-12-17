@@ -454,7 +454,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       setError(failure);
       setVoiceState('error');
     } else {
-      if (!options?.keepMessages) setMessages([]);
+      setMessages([]);
       setError('');
       setVoiceState('idle');
     }
@@ -960,7 +960,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         const text = inputTurnTextRef.current.trim();
         if (isStopPhrase(text)) {
           // "కిసాన్ ఆపు": stop at once (also cuts off any reply) and listen for the name again.
-          endSession(undefined, { keepMessages: true });
+          endSession();
           return;
         }
         // Goodbye ("సరే ఉంటాను", "బై", "ధన్యవాదములు", "thank you"): end once the farmer stops there.
@@ -968,7 +968,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         if (isGoodbye(text)) {
           goodbyeTimerRef.current = window.setTimeout(() => {
             goodbyeTimerRef.current = null;
-            if (socketRef.current === socket && activeRef.current) endSession(undefined, { keepMessages: true });
+            if (socketRef.current === socket && activeRef.current) endSession();
           }, GOODBYE_CONFIRM_MS);
         }
         const detected = detectLanguage(text);
@@ -1052,7 +1052,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
 
     // Do not stream microphone audio while Kisan is talking or during the short echo tail.
     // This prevents the assistant's own voice from becoming a "past answer" user turn.
-    micReaderRef.current = startMicReader(stream, 4096, (input, sampleRate) => {
+    micReaderRef.current = startMicReader(stream, 2048, (input, sampleRate) => {
       if (!activeRef.current || socket.readyState !== WebSocket.OPEN) return;
       if (isSpeakingRef.current || playbackSourcesRef.current.size > 0) return;
       if (performance.now() < micMutedUntilRef.current) return;
@@ -1135,7 +1135,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     wakeHeard,
     needsTap,
     endConversation: () => {
-      if (activeRef.current) endSession(undefined, { keepMessages: true });
+      if (activeRef.current) endSession();
     },
   };
 
