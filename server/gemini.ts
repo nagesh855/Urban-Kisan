@@ -553,8 +553,7 @@ export async function detectKisanWakeCall(params: {
         { inlineData: { mimeType: params.mimeType, data: params.audioBase64 } },
         {
           text: `Transcribe this short audio clip exactly (Telugu in Telugu script, Hindi in Devanagari, English in English). Do not translate.
-Set calledKisan true only when the entire short clip is exactly the wake name "Kisan" (with no question, greeting, sentence, or other word). English, Telugu-script, or Hindi-script pronunciation of this same name is allowed only if it clearly and exactly means Kisan.
-calledKisan must be false for every other name or phrase, including close-sounding words (Kisaan, Kissan, Kiran, Kishan, Kishore, Kisanth, Krishna, Raju, Siri, Alexa, ...), silence, noise, or ordinary conversation.
+Set calledKisan true only when the short clip addresses Kisan, either as exactly "Kisan" alone or as a short greeting containing Kisan such as "Hi Kisan", "Hello Kisan", or "కిసాన్ హాయ్". Do not set true for questions or full sentences, close-sounding names (Kisaan, Kissan, Kiran, Kishan, Kishore, Kisanth, Krishna, Raju, Siri, Alexa, ...), silence, noise, or ordinary conversation.
 If there is no clear speech, return an empty transcript and calledKisan false.`,
         },
       ],
@@ -602,12 +601,20 @@ export function transcriptHasKisanName(transcript: string): boolean {
     .normalize('NFC')
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}\s]/gu, '')
-    .replace(/\s+/g, ' ')
+    .replace(/\s+/g, '')
     .trim();
 
   // Exact wake word only. Words such as "Kiran", "Kishan", "Kisanth",
   // ordinary sentences containing "farmer", and any question text must not activate.
-  return ['kisan', 'కిసాన్', 'किसान'].includes(normalized);
+  return [
+    'kisan',
+    'కిసాన్',
+    'किसान',
+    'hikisan',
+    'hellokisan',
+    'goodmorningkisan',
+    'goodeveningkisan',
+  ].includes(normalized);
 }
 
 export async function getBestTimeToSowAdvice(params: {

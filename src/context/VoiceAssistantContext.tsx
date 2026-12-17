@@ -198,6 +198,21 @@ const isExactKisanWakeText = (text: string) => {
   return ['kisan', 'కిసాన్', 'किसान'].includes(normalized);
 };
 
+const isKisanGreetingWakeText = (text: string) => {
+  const normalized = compact(text);
+  return [
+    'hikisan',
+    'hellokisan',
+    'goodmorningkisan',
+    'goodeveningkisan',
+    'గుడ్మార్నింగ్కిసాన్',
+    'హాయ్కిసాన్',
+  ].includes(normalized);
+};
+
+const isGreetingText = (text: string) =>
+  ['hi', 'hello', 'hey', 'namaste', 'నమస్కారం', 'నమస్తే', 'नमस्ते'].includes(compact(text));
+
 /** 16 kHz mono float samples -> base64 WAV (for the wake check). */
 const encodeWavBase64 = (chunks: Float32Array[], sampleRate: number) => {
   const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
@@ -389,6 +404,45 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         if (activeRef.current) setVoiceState('listening');
       }
     };
+  };
+
+  const playGreetingResponse = async (greeting: string) => {
+    setVoiceState('processing');
+    awaitingResponseRef.current = true;
+    const greetingLanguage = detectLanguage(greeting);
+    const greetingMessageId = nextId();
+    setMessages((previous) => [
+      ...previous,
+      { id: greetingMessageId, role: 'user', text: greeting, language: greetingLanguage },
+    ]);
+
+    try {
+      const language = greetingLanguage;
+      const answer =
+        language === 'te'
+          ? 'నమస్కారం! నేను కిసాన్. మీకు ఏ విధంగా సహాయం చేయగలను?'
+          : language === 'hi'
+            ? 'नमस्ते! मैं किसन हूं। मैं आपकी खेती में किस प्रकार सहायता कर सकता हूं?'
+            : "Hi! I'm Kisan. How can I help you with your farming today?";
+      setMessages((previous) => [
+        ...previous,
+        { id: nextId(), role: 'assistant', text: answer, language },
+      ]);
+
+      const speechResponse = await fetch('/api/public-ai/speech', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: answer, language }),
+      });
+      if (!speechResponse.ok) throw new Error('Greeting speech failed.');
+      const speechData = (await speechResponse.json()) as { audioBase64?: string; mimeType?: string };
+      if (speechData.audioBase64) {
+        decodeAndQueuePcm(speechData.audioBase64, speechData.mimeType || 'audio/wav');
+      }
+    } catch (error) {
+      console.error('[Kisan] Greeting response failed:', error);
+      if (activeRef.current) setVoiceState('listening');
+    }
   };
 
   /** Loudness of the AI audio playing right now (0 = none) - drives the avatar's mouth. */
@@ -678,7 +732,14 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         if (heard) setWakeHeard(heard);
         // Cooldown after a conversation, and "కిసాన్ ఆపు" while idle, never start one.
         const coolingDown = Date.now() - lastEndedAtRef.current < WAKE_COOLDOWN_MS;
-        if (data.calledKisan && isExactKisanWakeText(heard) && !coolingDown && !isStopPhrase(heard) && wakeRef.current && !activeRef.current) {
+        if (
+          data.calledKisan &&
+          (isExactKisanWakeText(heard) || isKisanGreetingWakeText(heard)) &&
+          !coolingDown &&
+          !isStopPhrase(heard) &&
+          wakeRef.current &&
+          !activeRef.current
+        ) {
           stopWake();
           startConversationRef.current(heard || 'Kisan');
         }
@@ -916,10 +977,14 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         const firstTurn = pendingFirstTurnRef.current;
         pendingFirstTurnRef.current = null;
         if (firstTurn && socket.readyState === WebSocket.OPEN) {
-          awaitingResponseRef.current = true;
-          playedAudioChunksRef.current.clear();
-          lastOutputChunkRef.current = '';
-          socket.send(JSON.stringify({ type: 'text', text: firstTurn }));
+          if (isGreetingText(firstTurn)) {
+            void playGreetingResponse(firstTurn);
+          } else {
+            awaitingResponseRef.current = true;
+            playedAudioChunksRef.current.clear();
+            lastOutputChunkRef.current = '';
+            socket.send(JSON.stringify({ type: 'text', text: firstTurn }));
+          }
         }
       } else if (message.type === 'barge_in') {
         stopPlayback();
@@ -1068,6 +1133,14 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   const sendText = (text: string) => {
     const cleanText = text.trim();
     if (!cleanText) return;
+    if (isGreetingText(cleanText)) {
+      if (!activeRef.current) {
+        startConversationRef.current(cleanText);
+      } else {
+        void playGreetingResponse(cleanText);
+      }
+      return;
+    }
     if (!activeRef.current) {
       startConversationRef.current(cleanText);
       return;

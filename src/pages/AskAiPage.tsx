@@ -126,12 +126,6 @@ export function AskAiPage({ embedded = false }: { embedded?: boolean; showAvatar
               />
               <button
                 type="submit"
-                onClick={(event) => {
-                  event.preventDefault();
-                  if (!textInput.trim()) return;
-                  sendText(textInput);
-                  setTextInput('');
-                }}
                 className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
               >
                 Send
