@@ -207,6 +207,8 @@ const isKisanGreetingWakeText = (text: string) => {
     'goodeveningkisan',
     'గుడ్మార్నింగ్కిసాన్',
     'హాయ్కిసాన్',
+    'namastekisan',
+    'నమస్కారంకిసాన్',
   ].includes(normalized);
 };
 
