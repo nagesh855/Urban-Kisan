@@ -795,9 +795,9 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       .replace(/^.*?(kisaa?n|kissaa?n|కిసాన్|కిసాను|కిసన్|किसान|किसन)[\s,.!?]*/iu, '')
       .trim();
     pendingFirstTurnRef.current =
-      remainder.split(/\s+/).filter(Boolean).length >= 2
-        ? wakeText.trim()
-        : wakeAcknowledgementTurn(wakeText);
+      isExactKisanWakeText(wakeText) || !remainder
+        ? null
+        : wakeText.trim();
 
     activeRef.current = true;
     setActive(true);
@@ -997,10 +997,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
 
     // Do not stream microphone audio while Kisan is talking or during the short echo tail.
     // This prevents the assistant's own voice from becoming a "past answer" user turn.
-    micReaderRef.current = startMicReader(stream, 4096, (input, sampleRate) => {
+    micReaderRef.current = startMicReader(stream, 1024, (input, sampleRate) => {
       if (!activeRef.current || socket.readyState !== WebSocket.OPEN) return;
-      if (isSpeakingRef.current || playbackSourcesRef.current.size > 0) return;
-      if (performance.now() < micMutedUntilRef.current) return;
       const pcm = floatToPcm16(input, sampleRate);
       let binary = '';
       for (let i = 0; i < pcm.length; i += 1) binary += String.fromCharCode(pcm[i]);
@@ -1082,6 +1080,10 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
           active={active}
           getOutputLevel={getOutputLevel}
           raised={raised}
+          onActivate={() => {
+            setNeedsTap(false);
+            if (!activeRef.current) startConversationRef.current('Kisan');
+          }}
         />
       )}
     </VoiceAssistantContext.Provider>
