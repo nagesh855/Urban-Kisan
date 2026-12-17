@@ -454,8 +454,8 @@ async function startServer() {
 
   });
 
-  httpServer.listen(port, '127.0.0.1', () => {
-    console.log(`UrbanKisan AI server listening on http://127.0.0.1:${port}`);
+  httpServer.listen(port, '0.0.0.0', () => {
+    console.log(`UrbanKisan AI server listening on port ${port}`);
   });
 }
 
