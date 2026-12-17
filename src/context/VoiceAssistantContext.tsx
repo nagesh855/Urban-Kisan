@@ -1157,8 +1157,9 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
             ensurePlaybackAudio();
             if (!welcomePlayedInModule && !welcomePlayingRef.current) {
               void playWelcomeVoice();
-            } else if (!activeRef.current && !wakeRef.current) {
-              startWakeRef.current();
+            } else if (!activeRef.current) {
+              stopWake();
+              startConversationRef.current('Kisan');
             }
           }}
         />
