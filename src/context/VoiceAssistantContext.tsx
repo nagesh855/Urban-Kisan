@@ -773,7 +773,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       .trim();
     pendingFirstTurnRef.current =
       isExactKisanWakeText(wakeText) || remainder.split(/\s+/).filter(Boolean).length < 2
-        ? wakeAcknowledgementTurn(wakeText)
+        ? null
         : wakeText.trim();
 
     activeRef.current = true;
