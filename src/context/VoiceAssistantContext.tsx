@@ -1052,10 +1052,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
 
     // Do not stream microphone audio while Kisan is talking or during the short echo tail.
     // This prevents the assistant's own voice from becoming a "past answer" user turn.
-    micReaderRef.current = startMicReader(stream, 2048, (input, sampleRate) => {
+    micReaderRef.current = startMicReader(stream, 1024, (input, sampleRate) => {
       if (!activeRef.current || socket.readyState !== WebSocket.OPEN) return;
-      if (isSpeakingRef.current || playbackSourcesRef.current.size > 0) return;
-      if (performance.now() < micMutedUntilRef.current) return;
       const pcm = floatToPcm16(input, sampleRate);
       let binary = '';
       for (let i = 0; i < pcm.length; i += 1) binary += String.fromCharCode(pcm[i]);
