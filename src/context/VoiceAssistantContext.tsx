@@ -78,6 +78,7 @@ interface VoiceAssistantValue {
   wakeHeard: string;
   needsTap: boolean;
   /** Start a conversation now (button / avatar tap). */
+  sendText: (text: string) => void;
   /** End the conversation and go back to listening for "Kisan". */
   endConversation: () => void;
 }
@@ -857,9 +858,9 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       .replace(/^.*?(kisaa?n|kissaa?n|కిసాన్|కిసాను|కిసన్|किसान|किसन)[\s,.!?]*/iu, '')
       .trim();
     pendingFirstTurnRef.current =
-      isExactKisanWakeText(wakeText) || remainder.split(/\s+/).filter(Boolean).length < 2
+      isExactKisanWakeText(wakeText) || !remainder
         ? null
-        : wakeText.trim();
+        : remainder;
 
     activeRef.current = true;
     setActive(true);
@@ -1064,6 +1065,21 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     void startConversation(wakeText);
   };
 
+  const sendText = (text: string) => {
+    const cleanText = text.trim();
+    if (!cleanText) return;
+    if (!activeRef.current) {
+      startConversationRef.current(cleanText);
+      return;
+    }
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    awaitingResponseRef.current = true;
+    playedAudioChunksRef.current.clear();
+    lastOutputChunkRef.current = '';
+    socket.send(JSON.stringify({ type: 'text', text: cleanText }));
+  };
+
   // ------------------------------------------------------------ lifecycle
 
   useEffect(() => {
@@ -1132,6 +1148,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     wakeStatus,
     wakeHeard,
     needsTap,
+    sendText,
     endConversation: () => {
       if (activeRef.current) endSession();
     },

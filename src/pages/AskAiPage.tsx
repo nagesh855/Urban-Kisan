@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useVoiceAssistant, type VoiceState } from '../context/VoiceAssistantContext';
 
 /**
@@ -19,8 +19,10 @@ export function AskAiPage({ embedded = false }: { embedded?: boolean; showAvatar
     wakeStatus,
     wakeHeard,
     needsTap,
+    sendText,
   } = useVoiceAssistant();
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [textInput, setTextInput] = useState('');
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -105,6 +107,36 @@ export function AskAiPage({ embedded = false }: { embedded?: boolean; showAvatar
               )}
               <div ref={messagesEndRef} />
             </div>
+
+            <form
+              className="mt-3 flex gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!textInput.trim()) return;
+                sendText(textInput);
+                setTextInput('');
+              }}
+            >
+              <input
+                value={textInput}
+                onChange={(event) => setTextInput(event.target.value)}
+                placeholder="Kisan question..."
+                aria-label="Type a question for Kisan"
+                className="min-w-0 flex-1 rounded-xl border border-emerald-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+              />
+              <button
+                type="submit"
+                onClick={(event) => {
+                  event.preventDefault();
+                  if (!textInput.trim()) return;
+                  sendText(textInput);
+                  setTextInput('');
+                }}
+                className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+              >
+                Send
+              </button>
+            </form>
 
             <p className="mt-5 border-t pt-4 text-center text-xs text-gray-500">
               “కిసాన్” అని పిలిచినప్పుడు మాత్రమే కిసాన్ పలుకుతుంది. “బాయ్”, “ధన్యవాదాలు” లేదా “థ్యాంక్ యూ” అనగానే సంభాషణ ఆటోమేటిక్‌గా ముగుస్తుంది.
