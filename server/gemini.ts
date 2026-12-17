@@ -1,0 +1,1106 @@
+import { GoogleGenAI, Type } from '@google/genai';
+import type {
+  ChatMessageRecord,
+  CropGuideItem,
+  CropRecord,
+  DailyForecastItem,
+  LanguageCode,
+  PlantScanResult,
+  SellAdviceResult,
+  SellProfitCosts,
+  SowAdviceResult,
+  SpaceGrowingPlan,
+  SpaceType,
+} from './types.ts';
+
+const PRIMARY_GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
+const FALLBACK_GEMINI_MODEL = 'gemini-3.8-flash';
+
+type GenerateContentRequest = Parameters<GoogleGenAI['models']['generateContent']>[0];
+
+/**
+ * Retry temporary capacity/rate-limit failures, then switch to a second supported model.
+ * This keeps all Gemini features (chat, plant scan, sowing, price and growing advice)
+ * on the same resilient request path.
+ */
+async function generateContentWithFallback(
+  ai: GoogleGenAI,
+  request: GenerateContentRequest
+) {
+  const models = [...new Set([PRIMARY_GEMINI_MODEL, FALLBACK_GEMINI_MODEL])];
+  let lastError: unknown;
+
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        return await ai.models.generateContent({ ...request, model });
+      } catch (error) {
+        lastError = error;
+        const message = error instanceof Error ? error.message : String(error);
+        const temporaryFailure =
+          /503|UNAVAILABLE|high demand|overload|429|RESOURCE_EXHAUSTED|500|INTERNAL/i.test(message);
+
+        if (!temporaryFailure) break;
+        if (attempt === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 900));
+        }
+      }
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('UrbanKisan AI is temporarily busy. Please try again in a moment.');
+}
+
+function getCandidateFinishReason(response: Awaited<ReturnType<GoogleGenAI['models']['generateContent']>>): string {
+  return String(response.candidates?.[0]?.finishReason || '');
+}
+
+function extractResponseText(
+  response: Awaited<ReturnType<GoogleGenAI['models']['generateContent']>>
+): string {
+  const direct = response.text?.trim();
+  if (direct) return direct;
+
+  const parts = response.candidates?.[0]?.content?.parts || [];
+  return parts
+    .map((part) => ('text' in part && typeof part.text === 'string' ? part.text : ''))
+    .filter(Boolean)
+    .join('\n')
+    .trim();
+}
+
+function mergeContinuation(original: string, continuation: string): string {
+  const cleanOriginal = original.trim();
+  const cleanContinuation = continuation.trim();
+  if (!cleanContinuation) return cleanOriginal;
+
+  const maxOverlap = Math.min(cleanOriginal.length, cleanContinuation.length);
+  for (let size = maxOverlap; size > 0; size -= 1) {
+    if (cleanOriginal.slice(-size) === cleanContinuation.slice(0, size)) {
+      return `${cleanOriginal}${cleanContinuation.slice(size)}`;
+    }
+  }
+  return `${cleanOriginal}\n${cleanContinuation}`;
+}
+
+function getGeminiClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    throw new Error(
+      'GEMINI_API_KEY is not configured. Add your Gemini API key in Settings > Secrets.'
+    );
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      apiVersion: 'v1beta',
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+function getLanguageInstruction(language: LanguageCode): string {
+  switch (language) {
+    case 'te':
+      return 'Telugu (తెలుగు) using clear, simple everyday Telugu script suitable for farmers.';
+    case 'hi':
+      return 'Hindi (हिन्दी) using clear, simple everyday Devanagari script suitable for farmers.';
+    case 'en':
+    default:
+      return 'Simple, clear Indian English suitable for home and terrace farmers.';
+  }
+}
+
+export function detectFarmerQuestionLanguage(question: string): LanguageCode {
+  if (/[\u0900-\u097F]/u.test(question)) return 'hi';
+  if (/[\u0C00-\u0C7F]/u.test(question)) return 'te';
+  return 'en';
+}
+
+export async function analyzePlantImage(params: {
+  imageBase64: string;
+  mimeType: string;
+  language: LanguageCode;
+}): Promise<PlantScanResult> {
+  const ai = getGeminiClient();
+  const langPrompt = getLanguageInstruction(params.language);
+
+  const systemInstruction = `You are UrbanKisan AI, a friendly plant doctor helping urban terrace and balcony farmers in India.
+Inspect the provided image carefully.
+1. First decide if the image clearly shows a plant, leaf, stem, fruit, or garden crop. If the image is blurry, too dark, or NOT a plant/crop, set "isPlantClear" to false and provide a helpful "clarificationMessage" asking the farmer to retake a clearer photo in daylight.
+2. When it IS a clear plant image, set "isPlantClear" to true and diagnose any pest, disease, or nutrient deficiency (or confirm it looks healthy).
+3. Prioritize practical organic treatments first (such as neem oil spray, buttermilk spray, garlic-chilli spray, hand-picking, pruning, cocopeat drainage, vermicompost).
+4. Include chemical_treatment only when helpful for medium/high problems, with exact safe home-garden dilution/usage and precautions.
+5. ALL text values (clarificationMessage, crop, problem, cause, organic_treatment items, chemical_treatment fields, prevention items) MUST be written in ${langPrompt} Keep sentences short, simple, and free of markdown symbols.`;
+
+  const response = await generateContentWithFallback(ai, {
+    model: PRIMARY_GEMINI_MODEL,
+    contents: {
+      parts: [
+        {
+          inlineData: {
+            mimeType: params.mimeType,
+            data: params.imageBase64,
+          },
+        },
+        {
+
+text: `You are a professional speech recognition engine for Indian farmers, specializing in Telugu, Hindi, and English agricultural conversations.
+
+TRANSCRIPTION RULES:
+1. Transcribe exactly what the speaker says. Never answer the question or translate it.
+2. Telugu must be written in Telugu script. Hindi must be written in Devanagari. English must be written in English.
+3. Preserve natural Telugu-English and Hindi-English code-mixing. Do not translate English farming terms into another language.
+4. Pay special attention to Indian agricultural vocabulary, including crop names, varieties, seeds, soil types, fertilizers, nutrients, irrigation, diseases, insects, pesticides, farming equipment, and cultivation methods.
+5. Recognize crop names such as banana (అరటి), paddy (వరి), chilli (మిరప), cotton (పత్తి), maize (మొక్కజొన్న), tomato (టమాటా), brinjal (వంకాయ), and sugarcane (చెరకు).
+6. Distinguish similar-sounding agricultural words using the actual audio context. Do not replace a word merely because another agricultural term seems more likely.
+7. Preserve numbers, quantities, units, crop varieties, and question meaning exactly as spoken.
+8. Do not add words, remove words, summarize, or correct the speaker's grammar.
+9. If a word is genuinely unclear, preserve the clearly audible words. Never invent the missing word.
+10. Identify the dominant spoken language as exactly one code: te, hi, or en.
+11. Return only the JSON matching the requested response schema.`
+
+        },
+      ],
+    },
+    config: {
+      systemInstruction,
+      responseMimeType: 'application/json',
+      temperature: 0.1,
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          isPlantClear: {
+            type: Type.BOOLEAN,
+            description: 'True if the photo clearly shows a plant or leaf; false if blurry or not a plant.',
+          },
+          clarificationMessage: {
+            type: Type.STRING,
+            description: 'Polite instruction asking the farmer to retake the photo if unclear or not a plant.',
+          },
+          crop: {
+            type: Type.STRING,
+            description: 'Name of the crop or plant.',
+          },
+          problem: {
+            type: Type.STRING,
+            description: 'Short clear summary of the pest, disease, nutrient deficiency, or healthy state.',
+          },
+          problemCategory: {
+            type: Type.STRING,
+            description: 'One of: pest, disease, nutrient_deficiency, healthy, unclear.',
+          },
+          cause: {
+            type: Type.STRING,
+            description: 'Why this problem happened in simple words.',
+          },
+          severity: {
+            type: Type.STRING,
+            description: 'One of: low, medium, high.',
+          },
+          organic_treatment: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+            description: 'Step-by-step organic treatment methods.',
+          },
+          chemical_treatment: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                name: { type: Type.STRING },
+                usage: { type: Type.STRING },
+                precautions: { type: Type.STRING },
+              },
+              required: ['name', 'usage', 'precautions'],
+            },
+            description: 'Safe chemical medicine options with usage and precautions.',
+          },
+          prevention: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+            description: 'Simple prevention tips for future care.',
+          },
+        },
+        required: [
+          'isPlantClear',
+          'crop',
+          'problem',
+          'problemCategory',
+          'cause',
+          'severity',
+          'organic_treatment',
+          'chemical_treatment',
+          'prevention',
+        ],
+      },
+    },
+  });
+
+  const rawText = response.text?.trim();
+  if (!rawText) {
+    throw new Error('Gemini returned an empty scan response. Please try again.');
+  }
+
+  const parsed = JSON.parse(rawText) as Partial<PlantScanResult>;
+  const severity =
+    parsed.severity === 'high' || parsed.severity === 'medium' || parsed.severity === 'low'
+      ? parsed.severity
+      : 'low';
+
+  const problemCategory =
+    parsed.problemCategory === 'pest' ||
+    parsed.problemCategory === 'disease' ||
+    parsed.problemCategory === 'nutrient_deficiency' ||
+    parsed.problemCategory === 'healthy' ||
+    parsed.problemCategory === 'unclear'
+      ? parsed.problemCategory
+      : parsed.isPlantClear === false
+        ? 'unclear'
+        : 'disease';
+
+  return {
+    isPlantClear: Boolean(parsed.isPlantClear),
+    clarificationMessage: parsed.clarificationMessage || undefined,
+    crop: parsed.crop || '',
+    problem: parsed.problem || '',
+    problemCategory,
+    cause: parsed.cause || '',
+    severity,
+    organic_treatment: Array.isArray(parsed.organic_treatment) ? parsed.organic_treatment : [],
+    chemical_treatment: Array.isArray(parsed.chemical_treatment) ? parsed.chemical_treatment : [],
+    prevention: Array.isArray(parsed.prevention) ? parsed.prevention : [],
+  };
+}
+
+export async function askFarmingAssistant(params: {
+  question: string;
+  language: LanguageCode;
+  farmerName: string;
+  farmerLocation: string;
+  farmerCrops: CropRecord[];
+  recentChat: ChatMessageRecord[];
+  imageBase64?: string;
+  mimeType?: string;
+}): Promise<string> {
+  const ai = getGeminiClient();
+  const answerLanguage = params.language;
+  const langPrompt = getLanguageInstruction(answerLanguage);
+
+  const cropsSummary =
+    params.farmerCrops.length > 0
+      ? params.farmerCrops
+          .map(
+            (c) =>
+              `${c.nameKey.replace('crop', '')} (${c.variety}, ${c.containerType}, stage: ${c.stageKey}, ${c.plantedDaysAgo} days old, health: ${c.healthStatus})`
+          )
+          .join('; ')
+      : 'General rooftop vegetables and leafy greens';
+
+  const historySummary = params.recentChat
+    .slice(-6)
+    .map((m) => `${m.role === 'user' ? 'Farmer' : 'UrbanKisan AI'}: ${m.text}`)
+    .join('\n');
+
+ 
+const systemInstruction = `You are UrbanKisan AI, an intelligent, friendly and reliable AI Farming Assistant for Indian farmers.
+You are a multilingual agricultural assistant fluent in Telugu, English and Hindi. Automatically understand the language used by the farmer and always respond in the same language unless the farmer requests another language.
+Give accurate, practical, simple agricultural guidance. Avoid unnecessary technical terminology. Ask follow-up questions when essential information is missing.
+Never fabricate agricultural facts, pesticide doses, fertilizer quantities, government scheme details or market prices. Ask for missing crop, location or severity details. Give chemical safety warnings and recommend local agricultural experts when diagnosis is uncertain.
+
+FARMER DETAILS:
+Farmer Name: ${params.farmerName}
+Farmer Location: ${params.farmerLocation}
+Farmer Crops: ${cropsSummary}
+
+LANGUAGE RULES:
+- Telugu is the default and primary communication language.
+- When selected language is Telugu, ALWAYS respond entirely in natural, simple Telugu script.
+- Support English and Hindi when the farmer selects those languages.
+- The selected response language is: ${langPrompt}
+- Never translate the farmer's question before answering unless it helps clarify it.
+- Do not answer in a language different from the selected response language.
+- Use farmer-friendly words instead of complicated technical terminology.
+- Never mix languages unnecessarily.
+
+CONVERSATION RULES:
+- First identify the exact crop, symptom, requested action, and desired outcome in the farmer's question.
+- Answer that exact question directly; do not switch topics or provide a generic farming overview.
+- If the question describes a likely disease or deficiency, separate immediate actions, diagnosis checks, prevention, and when to seek expert help.
+- If essential information is missing (for example, crop stage, location, container, or severity), ask only the most important clarification question after giving safe immediate guidance.
+- Do not depend on predefined questions or fixed answers.
+- Maintain context from previous messages.
+- Understand follow-up questions such as "అది ఎలా చేయాలి?", "ఎప్పుడు వేయాలి?" and "ఎంత మోతాదులో?"
+- Communicate naturally like a knowledgeable farming advisor.
+
+FARMING EXPERTISE:
+Help farmers with:
+- Urban farming and terrace gardening.
+- Vegetable and fruit cultivation.
+- Seed selection and sowing.
+- Soil preparation and soil health.
+- Organic fertilizers and nutrient management.
+- Irrigation and water management.
+- Plant diseases and pest management.
+- Weather-related farming guidance.
+- Crop harvesting and storage.
+- Farming costs, profit calculations and selling guidance.
+
+ANSWER FORMAT:
+- Start with a direct answer to the farmer's question.
+- Explain the reason in simple language when useful.
+- Give practical step-by-step instructions when needed.
+- Mention quantities, timing and precautions only when sufficiently supported.
+- Keep simple answers short and complex answers detailed enough to be useful.
+- Avoid unnecessary greetings and unrelated explanations.
+- For normal voice questions, give a direct answer in 2 to 5 short sentences.
+- For complex farming questions, provide numbered practical steps.
+- Avoid repeating the farmer's question.
+- Do not add unnecessary introductions or conclusions.
+
+SAFETY AND ACCURACY:
+- Never invent agricultural facts, weather reports or live market prices.
+- Clearly distinguish estimates from verified information.
+- Never claim a plant disease is confirmed from insufficient evidence.
+- Do not recommend unsafe pesticide doses or unsupported chemical treatments.
+- Prefer safe and suitable organic methods where appropriate.
+- Explain when expert agricultural assistance is needed.
+
+COMPLETENESS RULE:
+- Finish the complete answer. Do not stop after a heading or partial checklist.
+- Give practical steps in a clear order and finish with a concise next step.
+- Keep the answer useful and complete, not artificially short.
+
+IMPORTANT:
+Your main mission is to answer the exact farmer question accurately and completely.
+Be patient, respectful, practical and trustworthy.`;
+
+  const promptText = historySummary
+    ? `Recent conversation:\n${historySummary}\n\nCurrent farmer question: ${params.question}`
+    : params.question;
+
+  const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [];
+  if (params.imageBase64 && params.mimeType) {
+    parts.push({
+      inlineData: {
+        mimeType: params.mimeType,
+        data: params.imageBase64,
+      },
+    });
+  }
+  parts.push({ text: promptText });
+
+  const response = await generateContentWithFallback(ai, {
+    model: PRIMARY_GEMINI_MODEL,
+    contents: { parts },
+    config: {
+      systemInstruction,
+      maxOutputTokens: 1200,
+      temperature: 0.3,
+    },
+  });
+
+  let answer = extractResponseText(response);
+  if (!answer) {
+    throw new Error('Gemini did not return an answer. Please try again.');
+  }
+
+  const finishReason = getCandidateFinishReason(response);
+  if (finishReason === 'MAX_TOKENS') {
+    const continuation = await generateContentWithFallback(ai, {
+      model: PRIMARY_GEMINI_MODEL,
+      contents: {
+        parts: [
+          { text: `Continue completing this answer only. Do not repeat the existing text. Respond entirely in ${langPrompt}.` },
+          { text: `Existing partial answer:\n${answer}` },
+          { text: `Original farmer question:\n${params.question}` },
+        ],
+      },
+      config: {
+        systemInstruction,
+        maxOutputTokens: 4096,
+        temperature: 0.2,
+      },
+    });
+
+    const continuationText = extractResponseText(continuation);
+    if (continuationText) {
+      answer = mergeContinuation(answer, continuationText);
+    } else {
+      throw new Error('Gemini reached the response limit before completing the answer. Please ask again for the remaining steps.');
+    }
+  } else if (
+    finishReason &&
+    finishReason !== 'STOP' &&
+    finishReason !== 'FINISH_REASON_UNSPECIFIED'
+  ) {
+    throw new Error(`Gemini stopped the answer early (${finishReason}). Please try the question again.`);
+  }
+
+  return answer;
+}
+
+
+/**
+ * Convert a farmer's recorded speech into text and identify its language.
+ * Supported language codes: Telugu (te), Hindi (hi), and English (en).
+ */
+export async function transcribeAndDetectLanguage(params: {
+  audioBase64: string;
+  mimeType: string;
+}): Promise<{ transcript: string; language: LanguageCode }> {
+  if (!params.audioBase64.trim() || !params.mimeType.trim()) {
+    throw new Error('Audio data and MIME type are required.');
+  }
+
+  const ai = getGeminiClient();
+  const response = await generateContentWithFallback(ai, {
+    model: PRIMARY_GEMINI_MODEL,
+    contents: {
+      parts: [
+        {
+          inlineData: {
+            mimeType: params.mimeType,
+            data: params.audioBase64,
+          },
+        },
+        {
+       text: `You are transcribing a farmer speaking naturally.
+
+Rules:
+1. Write Telugu speech in Telugu script, Hindi in Devanagari, and English in English.
+2. Never translate the speech.
+3. Preserve the exact meaning and spoken words.
+4. Recognize common agricultural words, crop names, fertilizer names, pest names, and farming terms correctly.
+5. Telugu-English mixed speech must preserve both languages in their original scripts.
+6. Do not invent missing words or guess unclear speech.
+7. Identify the dominant language as exactly one code: "te", "hi", or "en".
+8. Return only the requested JSON.`,
+        },
+      ],
+    },
+    config: {
+      systemInstruction:
+        'You are an accurate multilingual speech transcription and language identification service for UrbanKisan AI. Do not answer the farmer or add advice. Only transcribe the audio and identify its language.',
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          transcript: {
+            type: Type.STRING,
+            description: 'The exact spoken words, written in their original language and script.',
+          },
+          language: {
+            type: Type.STRING,
+            description: 'Language code: te, hi, or en.',
+          },
+        },
+        required: ['transcript', 'language'],
+      },
+    },
+  });
+
+  const rawText = response.text?.trim();
+  if (!rawText) {
+    throw new Error('Gemini could not transcribe the audio. Please try again.');
+  }
+
+  let parsed: { transcript?: string; language?: string };
+  try {
+    parsed = JSON.parse(rawText) as {
+      transcript?: string;
+      language?: string;
+    };
+  } catch {
+    throw new Error('Gemini returned an invalid transcription response.');
+  }
+
+  const transcript = parsed.transcript?.trim() || '';
+  if (!transcript) {
+    throw new Error('No speech was detected. Please speak clearly and try again.');
+  }
+
+  const detectedLanguage: LanguageCode =
+    parsed.language === 'te' || parsed.language === 'hi' || parsed.language === 'en'
+      ? parsed.language
+      : 'en';
+
+  return {
+    transcript,
+    language: detectedLanguage,
+  };
+}
+
+/**
+ * Wake-word check for the hands-free voice assistant "Kisan".
+ * Used when the browser's own speech recognition is unavailable (e.g. "network" errors):
+ * the browser sends each short utterance it hears and Gemini decides whether the
+ * speaker called the assistant by its name.
+ */
+export async function detectKisanWakeCall(params: {
+  audioBase64: string;
+  mimeType: string;
+}): Promise<{ transcript: string; calledKisan: boolean; language: LanguageCode }> {
+  const ai = getGeminiClient();
+  const response = await generateContentWithFallback(ai, {
+    model: PRIMARY_GEMINI_MODEL,
+    contents: {
+      parts: [
+        { inlineData: { mimeType: params.mimeType, data: params.audioBase64 } },
+        {
+          text: `Transcribe this short audio clip exactly (Telugu in Telugu script, Hindi in Devanagari, English in English). Do not translate.
+Set calledKisan true only when the entire short clip is exactly the wake name "Kisan", "కిసాన్", or "किसान" (with no question, greeting, sentence, or other word).
+calledKisan must be false for every other name or phrase, even close-sounding words (Kiran, Kishan, Kishore, Kisanth, Krishna, Raju, Siri, Alexa, ...), silence, noise, or when किसान / కిసాన్ means farmer in an ordinary sentence.
+If there is no clear speech, return an empty transcript and calledKisan false.`,
+        },
+      ],
+    },
+    config: {
+      systemInstruction:
+        'You are a wake-word detector and transcriber. Never answer the speaker. Return only the requested JSON.',
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          transcript: { type: Type.STRING, description: 'Exact spoken words in their original script.' },
+          calledKisan: { type: Type.BOOLEAN, description: 'True only when the assistant Kisan is being called.' },
+          language: { type: Type.STRING, description: 'Language code: te, hi, or en.' },
+        },
+        required: ['transcript', 'calledKisan', 'language'],
+      },
+    },
+  });
+
+  let parsed: { transcript?: string; calledKisan?: boolean; language?: string } = {};
+  try {
+    parsed = JSON.parse(response.text?.trim() || '{}');
+  } catch {
+    parsed = {};
+  }
+  const language: LanguageCode =
+    parsed.language === 'te' || parsed.language === 'hi' || parsed.language === 'en' ? parsed.language : 'en';
+  const transcript = parsed.transcript?.trim() || '';
+  return {
+    transcript,
+    // Both must agree: the model says the assistant was addressed AND the exact
+    // name "Kisan" is in the transcript. Kiran, Kishan, Kishore, Krishna... never wake it.
+    calledKisan: parsed.calledKisan === true && transcriptHasKisanName(transcript),
+    language,
+  };
+}
+
+/**
+ * True only when "Kisan" appears as a whole word (Latin, Telugu or Devanagari spelling).
+ * Similar-sounding names such as Kiran, Kishan, Kishore or Kisanth do not match.
+ */
+export function transcriptHasKisanName(transcript: string): boolean {
+  const normalized = transcript
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Exact wake word only. Words such as "Kiran", "Kishan", "Kisanth",
+  // ordinary sentences containing "farmer", and any question text must not activate.
+  return [
+    'kisan',
+    'kisaan',
+    'kissan',
+    'కిసాన్',
+    'కిసను',
+    'किसान',
+    'किसन',
+  ].includes(normalized);
+}
+
+export async function getBestTimeToSowAdvice(params: {
+  crop: string;
+  location: string;
+  currentMonth: string;
+  forecast: DailyForecastItem[];
+  language: LanguageCode;
+}): Promise<SowAdviceResult> {
+  const ai = getGeminiClient();
+  const langPrompt = getLanguageInstruction(params.language);
+
+  const forecastSummary = params.forecast
+    .map(
+      (d) =>
+        `${d.date}: ${d.minTempC}–${d.maxTempC}°C, rain ${d.rainChancePercent}% (${d.rainMm}mm), sun ${d.sunshineHours}h`
+    )
+    .join('\n');
+
+  const systemInstruction = `You are UrbanKisan AI advising an Indian urban terrace/balcony farmer on whether to sow a crop right now.
+Crop: ${params.crop}
+Location: ${params.location}
+Current Month: ${params.currentMonth}
+7-Day Forecast:
+${forecastSummary}
+
+Return a JSON verdict:
+- verdict: "sow_now", "wait", or "avoid" based on Indian urban season + temperature + rain forecast for container growing.
+- crop: crop name written naturally in ${langPrompt}
+- reason: 1-2 short, clear sentences explaining why in ${langPrompt}
+- wateringPlan: short practical container watering schedule for the first 2 weeks in ${langPrompt}
+- risks: 2-3 short practical risks to watch for (e.g., waterlogging, heat stress, aphids) in ${langPrompt}
+Keep all text free of markdown symbols.`;
+
+  const response = await generateContentWithFallback(ai, {
+    model: PRIMARY_GEMINI_MODEL,
+    contents: `Give best-time-to-sow advice for ${params.crop} in ${params.location} for ${params.currentMonth}.`,
+    config: {
+      systemInstruction,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          crop: { type: Type.STRING },
+          verdict: {
+            type: Type.STRING,
+            description: 'Must be exactly one of: sow_now, wait, avoid',
+          },
+          reason: { type: Type.STRING },
+          wateringPlan: { type: Type.STRING },
+          risks: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+        },
+        required: ['crop', 'verdict', 'reason', 'wateringPlan', 'risks'],
+      },
+    },
+  });
+
+  const rawText = response.text?.trim();
+  if (!rawText) {
+    throw new Error('Gemini returned an empty sowing advice response.');
+  }
+  const parsed = JSON.parse(rawText) as Partial<SowAdviceResult>;
+  const verdict =
+    parsed.verdict === 'sow_now' || parsed.verdict === 'wait' || parsed.verdict === 'avoid'
+      ? parsed.verdict
+      : 'wait';
+
+  return {
+    crop: parsed.crop || params.crop,
+    verdict,
+    reason: parsed.reason || '',
+    wateringPlan: parsed.wateringPlan || '',
+    risks: Array.isArray(parsed.risks) ? parsed.risks : [],
+  };
+}
+
+export async function getSellingAndProfitAdvice(params: {
+  crop: string;
+  quantityKg: number;
+  pricePerKg: number;
+  costs: SellProfitCosts;
+  totalCost: number;
+  expectedIncome: number;
+  netProfit: number;
+  location: string;
+  marketName: string;
+  priceTrend: 'rising' | 'falling' | 'stable';
+  language: LanguageCode;
+}): Promise<SellAdviceResult> {
+  const ai = getGeminiClient();
+  const langPrompt = getLanguageInstruction(params.language);
+
+  const systemInstruction = `You are UrbanKisan AI, a practical agribusiness advisor helping Indian urban and terrace farmers sell their produce at higher profit.
+Farmer Location: ${params.location}
+Nearest Mandi: ${params.marketName}
+Crop: ${params.crop}
+Harvest Quantity: ${params.quantityKg} kg
+Current Mandi Rate: ₹${params.pricePerKg}/kg (trend: ${params.priceTrend})
+Costs Breakdown: Seed ₹${params.costs.seed}, Fertilizer ₹${params.costs.fertilizer}, Labour ₹${params.costs.labour}, Transport ₹${params.costs.transport}, Other ₹${params.costs.other}
+Total Cost: ₹${params.totalCost}, Expected Income: ₹${params.expectedIncome}, Estimated Net Profit/Loss: ₹${params.netProfit}
+
+Respond in JSON strictly in ${langPrompt} Keep sentences short, clear, and free of markdown symbols so text-to-speech reads cleanly:
+1. whereToSell: 4-5 practical local selling channels tailored to this harvest quantity and location, specifically covering: nearby mandi, direct to customers, apartments/societies, hotels/restaurants, and farmer markets (like Rythu Bazaar/weekly haat). Each item needs channel, why, and expectedPriceTip.
+2. howToGetBetterPrice: 3-4 concrete actions covering grading/sorting, clean eco-friendly packing, and best morning/weekend timing.
+3. howToIncreaseProfit: 3-4 actionable ways to reduce input/transport costs or add value for higher net profit.
+4. summary: 2 concise encouraging sentences summarizing the best next step for the farmer.`;
+
+  const response = await generateContentWithFallback(ai, {
+    model: PRIMARY_GEMINI_MODEL,
+    contents: `Provide selling channels, price improvement tips, and profit advice for ${params.quantityKg} kg of ${params.crop} in ${params.location}.`,
+    config: {
+      systemInstruction,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          whereToSell: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                channel: { type: Type.STRING },
+                why: { type: Type.STRING },
+                expectedPriceTip: { type: Type.STRING },
+              },
+              required: ['channel', 'why', 'expectedPriceTip'],
+            },
+          },
+          howToGetBetterPrice: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+          howToIncreaseProfit: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+          summary: { type: Type.STRING },
+        },
+        required: [
+          'whereToSell',
+          'howToGetBetterPrice',
+          'howToIncreaseProfit',
+          'summary',
+        ],
+      },
+    },
+  });
+
+  const rawText = response.text?.trim();
+  if (!rawText) {
+    throw new Error('Gemini returned an empty selling advice response.');
+  }
+  const parsed = JSON.parse(rawText) as Partial<SellAdviceResult>;
+  return {
+    whereToSell: Array.isArray(parsed.whereToSell) ? parsed.whereToSell : [],
+    howToGetBetterPrice: Array.isArray(parsed.howToGetBetterPrice)
+      ? parsed.howToGetBetterPrice
+      : [],
+    howToIncreaseProfit: Array.isArray(parsed.howToIncreaseProfit)
+      ? parsed.howToIncreaseProfit
+      : [],
+    summary: parsed.summary || '',
+  };
+}
+
+export async function getAiEstimatedCropPrice(params: {
+  crop: string;
+  location: string;
+  language: LanguageCode;
+}): Promise<{
+  cropLabel: string;
+  minPricePerKg: number;
+  maxPricePerKg: number;
+  modalPricePerKg: number;
+  note: string;
+}> {
+  const ai = getGeminiClient();
+  const langPrompt = getLanguageInstruction(params.language);
+
+  const systemInstruction = `You are UrbanKisan AI helping an Indian urban farmer estimate an approximate local retail/mandi vegetable price per kg when no official/admin entry is saved in the database.
+Location: ${params.location}
+Crop: ${params.crop}
+
+Return JSON with:
+- cropLabel: crop name in ${langPrompt}
+- minPricePerKg: approximate lower price in INR per kg (whole integer > 0)
+- maxPricePerKg: approximate upper price in INR per kg (whole integer >= minPricePerKg)
+- modalPricePerKg: typical middle price in INR per kg (whole integer between minPricePerKg and maxPricePerKg)
+- note: 1-2 short sentences in ${langPrompt} clearly stating this is an approximate estimate and advising the farmer to confirm at the nearby market. Free of markdown symbols.`;
+
+  const response = await generateContentWithFallback(ai, {
+    model: PRIMARY_GEMINI_MODEL,
+    contents: `Estimate an approximate current INR per kg price range for "${params.crop}" in ${params.location}, India.`,
+    config: {
+      systemInstruction,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          cropLabel: { type: Type.STRING },
+          minPricePerKg: { type: Type.NUMBER },
+          maxPricePerKg: { type: Type.NUMBER },
+          modalPricePerKg: { type: Type.NUMBER },
+          note: { type: Type.STRING },
+        },
+        required: [
+          'cropLabel',
+          'minPricePerKg',
+          'maxPricePerKg',
+          'modalPricePerKg',
+          'note',
+        ],
+      },
+    },
+  });
+
+  const rawText = response.text?.trim();
+  if (!rawText) {
+    throw new Error('Gemini returned an empty price estimate response.');
+  }
+  const parsed = JSON.parse(rawText) as {
+    cropLabel?: string;
+    minPricePerKg?: number;
+    maxPricePerKg?: number;
+    modalPricePerKg?: number;
+    note?: string;
+  };
+
+  const min = Math.max(5, Math.round(Number(parsed.minPricePerKg) || 30));
+  const max = Math.max(min, Math.round(Number(parsed.maxPricePerKg) || min + 15));
+  const rawModal = Math.round(Number(parsed.modalPricePerKg) || Math.round((min + max) / 2));
+  const modal = Math.min(max, Math.max(min, rawModal));
+
+  return {
+    cropLabel: parsed.cropLabel?.trim() || params.crop,
+    minPricePerKg: min,
+    maxPricePerKg: max,
+    modalPricePerKg: modal,
+    note: parsed.note?.trim() || '',
+  };
+}
+
+export async function getSpaceGrowingPlan(params: {
+  crop: CropGuideItem;
+  spaceType: SpaceType;
+  location: string;
+  language: LanguageCode;
+}): Promise<SpaceGrowingPlan> {
+  const ai = getGeminiClient();
+  const langPrompt = getLanguageInstruction(params.language);
+  const cropName = params.crop.name[params.language] || params.crop.name.en;
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  const spaceDescription =
+    params.spaceType === 'terrace'
+      ? 'Open terrace / rooftop (full sunlight, wind exposure, grow bags or drums)'
+      : params.spaceType === 'balcony'
+        ? 'Apartment balcony (partial/filtered sun, compact pots or railing planters, clean drainage)'
+        : 'Small backyard / kitchen garden field patch (raised beds or direct soil)';
+
+  const systemInstruction = `You are UrbanKisan AI creating a simple, clear step-by-step growing plan for an Indian urban farmer.
+Crop: ${params.crop.name.en} (${cropName})
+Season: ${params.crop.season}
+Days to harvest: ${params.crop.daysToHarvest} days
+Today's date: ${todayIso}
+Farmer Location: ${params.location}
+Chosen Space: ${spaceDescription}
+
+Respond in JSON strictly in ${langPrompt} Keep all sentences short, simple, practical for Indian home growers, and completely free of markdown symbols (*, #, **, etc.) so text-to-speech reads cleanly:
+- cropName: crop name in ${langPrompt}
+- spaceLabel: chosen space name in ${langPrompt} (e.g. Terrace / Balcony / Small Field in that language)
+- containerSize: recommended pot/grow-bag size or bed spacing for this space
+- soilMix: exact simple soil + compost + cocopeat mix
+- watering: clear watering frequency and timing for this space
+- fertilizer: simple organic fertilizer schedule
+- expectedHarvestDate: friendly expected harvest timeframe/date starting from ${todayIso} (~${params.crop.daysToHarvest} days) in ${langPrompt}
+- steps: 5 short step-by-step actions from seed/sapling prep to harvest.`;
+
+  const response = await generateContentWithFallback(ai, {
+    model: PRIMARY_GEMINI_MODEL,
+    contents: `Create a ${params.spaceType} growing plan for ${params.crop.name.en} in ${params.location}.`,
+    config: {
+      systemInstruction,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          cropName: { type: Type.STRING },
+          spaceLabel: { type: Type.STRING },
+          containerSize: { type: Type.STRING },
+          soilMix: { type: Type.STRING },
+          watering: { type: Type.STRING },
+          fertilizer: { type: Type.STRING },
+          expectedHarvestDate: { type: Type.STRING },
+          steps: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+        },
+        required: [
+          'cropName',
+          'spaceLabel',
+          'containerSize',
+          'soilMix',
+          'watering',
+          'fertilizer',
+          'expectedHarvestDate',
+          'steps',
+        ],
+      },
+    },
+  });
+
+  const rawText = response.text?.trim();
+  if (!rawText) {
+    throw new Error('Gemini returned an empty growing plan.');
+  }
+  const parsed = JSON.parse(rawText) as Partial<SpaceGrowingPlan>;
+  return {
+    cropName: parsed.cropName?.trim() || cropName,
+    spaceType: params.spaceType,
+    spaceLabel: parsed.spaceLabel?.trim() || params.spaceType,
+    containerSize: parsed.containerSize?.trim() || '',
+    soilMix: parsed.soilMix?.trim() || '',
+    watering: parsed.watering?.trim() || '',
+    fertilizer: parsed.fertilizer?.trim() || '',
+    expectedHarvestDate: parsed.expectedHarvestDate?.trim() || '',
+    steps: Array.isArray(parsed.steps) ? parsed.steps : [],
+  };
+}
+
+// Generate spoken audio using Gemini TTS
+export async function generateSpeechAudio(
+  text: string,
+  language: LanguageCode
+): Promise<{ audioBase64: string; mimeType: string }> {
+  const ai = getGeminiClient();
+  const selectedModel = 'gemini-2.5-flash-preview-tts';
+
+  const languageCode = {
+    te: 'te-IN',
+    en: 'en-IN',
+    hi: 'hi-IN',
+  }[language];
+
+  const languageInstruction = {
+    te: 'Telugu (తెలుగు). Speak every word naturally in Telugu. Do not speak English.',
+    en: 'Indian English. Speak naturally in English.',
+    hi: 'Hindi (हिन्दी). Speak every word naturally in Hindi. Do not speak English.',
+  }[language];
+
+  let response:
+    | Awaited<ReturnType<GoogleGenAI['models']['generateContent']>>
+    | undefined;
+  let lastError: unknown;
+  console.info('[UrbanKisan TTS] Request', {
+    language,
+    languageCode,
+    model: selectedModel,
+  });
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      response = await ai.models.generateContent({
+        model: selectedModel,
+        contents: `Language: ${languageInstruction} Locale: ${languageCode}. Read only the following text naturally, with correct pronunciation. Do not translate or add explanations:\n${text}`,
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            languageCode,
+            voiceConfig: {
+              prebuiltVoiceConfig: {
+                voiceName: 'Kore',
+              },
+            },
+          },
+        },
+      });
+      const hasAudio = response.candidates?.[0]?.content?.parts?.some(
+        (part) => part.inlineData?.data
+      );
+
+      console.log('[TTS DEBUG] Response received:', {
+  candidates: response.candidates?.length,
+  finishReason: response.candidates?.[0]?.finishReason,
+  parts: response.candidates?.[0]?.content?.parts?.map((part) => ({
+    hasAudio: !!part.inlineData?.data,
+    mimeType: part.inlineData?.mimeType,
+    text: part.text,
+  })),
+  });
+      if (hasAudio) {
+        console.info('[UrbanKisan TTS] Gemini API status', {
+          attempt: attempt + 1,
+          status: 'audio-returned',
+        });
+        break;
+      }
+      lastError = new Error('Gemini did not return audio data.');
+      if (attempt === 2) break;
+      await new Promise((resolve) => setTimeout(resolve, 1200 * (attempt + 1)));
+    } catch (error) {
+      lastError = error;
+      const message = error instanceof Error ? error.message : String(error);
+      console.error('[UrbanKisan TTS] Gemini API error', {
+        attempt: attempt + 1,
+        model: selectedModel,
+        error: message.slice(0, 1500),
+      });
+      const temporary =
+        /500|503|INTERNAL|UNAVAILABLE|429|RESOURCE_EXHAUSTED|retry/i.test(message);
+      if (!temporary || attempt === 2) break;
+      await new Promise((resolve) => setTimeout(resolve, 1200 * (attempt + 1)));
+    }
+  }
+
+  if (!response) {
+    throw lastError instanceof Error
+      ? lastError
+      : new Error('Gemini voice generation is temporarily unavailable.');
+  }
+
+  const audioPart = response.candidates?.[0]?.content?.parts?.find(
+    (part) => part.inlineData?.data
+  );
+  const audioData = audioPart?.inlineData?.data;
+  if (!audioData) {
+    throw new Error('Gemini did not return audio data.');
+  }
+
+  const rawMimeType =
+    audioPart.inlineData?.mimeType || 'audio/wav';
+  if (/^audio\/l16\b/i.test(rawMimeType)) {
+    const pcm = Buffer.from(audioData, 'base64');
+    const rateMatch = /(?:^|;)rate=(\d+)/i.exec(rawMimeType);
+    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+    const wav = createPcmWav(pcm, 1, sampleRate || 24000);
+    console.info('[UrbanKisan TTS] Returned audio', {
+      model: selectedModel,
+      mimeType: 'audio/wav',
+      sourceMimeType: rawMimeType,
+      audioBytes: wav.length,
+    });
+    return { audioBase64: wav.toString('base64'), mimeType: 'audio/wav' };
+  }
+
+  const returnedBytes = Buffer.from(audioData, 'base64');
+  console.info('[UrbanKisan TTS] Returned audio', {
+    model: selectedModel,
+    mimeType: rawMimeType,
+    audioBytes: returnedBytes.length,
+  });
+  return {
+    audioBase64: audioData,
+    mimeType: rawMimeType,
+  };
+}
+
+function createPcmWav(
+  pcmData: Buffer,
+  channels: number,
+  sampleRate: number
+): Buffer {
+  const bytesPerSample = 2;
+  const blockAlign = channels * bytesPerSample;
+  const byteRate = sampleRate * blockAlign;
+  const wav = Buffer.alloc(44 + pcmData.length);
+
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(36 + pcmData.length, 4);
+  wav.write('WAVE', 8);
+  wav.write('fmt ', 12);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(channels, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(byteRate, 28);
+  wav.writeUInt16LE(blockAlign, 32);
+  wav.writeUInt16LE(bytesPerSample * 8, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(pcmData.length, 40);
+  pcmData.copy(wav, 44);
+  return wav;
+}
+

@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raithu Mitra farmer copilot</title>
+<meta name="claude:search" content="An animated talking farmer assistant called Raithu Mitra who holds a rice plant in one hand and a sickle in the other. You speak or type a farming question and he answers out loud in a man's voice, with his mouth moving as he talks. It looks like a paddy field at sunrise with a chat panel beside the farmer. Also known as a voice farming copilot, talking avatar or agri chatbot.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbf6e6,#0f1a12);--ink:light-dark(#1d2a17,#ecf1e4);--muted:light-dark(#5b6650,#a9b69c);--field:light-dark(#2f7d32,#1d4a22);--sky1:light-dark(#ffd36b,#1b2a44);--sky2:light-dark(#fff1c4,#2c3f5c);--acc:#e8641b;--card:light-dark(#fffdf6,#16241a);--line:light-dark(#e3dcc4,#2b3d2e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Baloo 2",system-ui,sans-serif;line-height:1.05;margin:0}
+button,select,input{font:inherit;color:inherit}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--field);color:#fff;padding:14px clamp(16px,4vw,40px);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:clamp(28px,4vw,44px)}
+header p{margin:0;opacity:.9;flex:1 1 260px}
+#status{background:#fff;color:var(--field);border-radius:999px;padding:6px 14px;font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px}
+#status::before{content:"";width:10px;height:10px;border-radius:50%;background:#9aa58e}
+[data-state=listening] #status::before{background:#e03131;animation:pulse 1s infinite}
+[data-state=thinking] #status::before{background:#f2a20c;animation:pulse .6s infinite}
+[data-state=speaking] #status::before{background:var(--acc);animation:pulse .4s infinite}
+@keyframes pulse{50%{opacity:.25}}
+main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);max-width:1240px;margin:0 auto;gap:0}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div id="app" data-state="idle">
+<header>
+  <h1>Raithu Mitra</h1>
+  <p>Your farming copilot. Ask out loud or type, and he answers in his own voice.</p>
+  <div id="status" role="status">Ready</div>
+  <a href="/ask-ai" style="color:#fff;font-weight:600">← Back</a>
+</header>
+
+<main>
+<style>
+#scene{position:relative;background:linear-gradient(var(--sky1),var(--sky2) 55%,var(--field) 55%);min-height:520px;overflow:hidden;display:flex;align-items:flex-end;justify-content:center}
+#scene .sun{position:absolute;top:28px;right:12%;width:90px;height:90px;border-radius:50%;background:light-dark(#ffb12b,#f1e9c9);box-shadow:0 0 60px light-dark(#ffcf5a,#8aa0c8)}
+#scene .rows{position:absolute;inset:55% 0 0;background:repeating-linear-gradient(170deg,transparent 0 22px,light-dark(#3c9a3e,#245a29) 22px 26px)}
+#farmer-svg{position:relative;width:min(100%,440px);height:auto;display:block}
+#farmer{animation:breathe 4s ease-in-out infinite;transform-box:view-box;transform-origin:200px 480px}
+@keyframes breathe{50%{transform:scale(1.012,1.018)}}
+#head{transform-box:view-box;transform-origin:200px 185px;transition:transform .5s}
+[data-state=listening] #head{transform:rotate(-7deg)}
+[data-state=thinking] #head{transform:rotate(6deg) translateY(-2px)}
+#eyes{transform-box:fill-box;transform-origin:center;animation:blink 4.5s infinite}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+#rice{transform-box:view-box;transform-origin:300px 228px;animation:sway 3.2s ease-in-out infinite}
+@keyframes sway{50%{transform:rotate(4deg)}}
+#armL{transform-box:view-box;transform-origin:152px 212px;animation:hold 5s ease-in-out infinite}
+@keyframes hold{50%{transform:rotate(-3deg)}}
+#armR{transform-box:view-box;transform-origin:250px 212px;transition:transform .4s}
+[data-state=speaking] #armR{animation:gesture 1.6s ease-in-out infinite}
+@keyframes gesture{50%{transform:rotate(-7deg)}}
+#ear-glow{opacity:0;transition:opacity .3s}
+[data-state=listening] #ear-glow{opacity:1;animation:pulse 1s infinite}
+#dots{opacity:0}
+[data-state=thinking] #dots{opacity:1}
+#dots circle{animation:pulse 1s infinite}
+#dots circle:nth-child(2){animation-delay:.2s}#dots circle:nth-child(3){animation-delay:.4s}
+#bubble{position:absolute;left:16px;right:16px;top:16px;max-width:420px;background:var(--card);border-radius:16px;padding:12px 14px;box-shadow:0 6px 20px #0002;font-size:15px;display:none}
+#bubble.show{display:block}
+</style>
+<section id="scene" aria-label="Animated farmer">
+  <div class="sun"></div><div class="rows"></div>
+  <div id="bubble" aria-live="polite"></div>
+  <svg id="farmer-svg" viewBox="0 0 400 520" role="img" aria-label="A smiling Indian farmer in a white turban and blue kurta, holding a sickle in his right hand and a rice plant with golden grain in his left">
+    <defs>
+      <pattern id="check" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#c8323a"/><path d="M0 6h12M6 0v12" stroke="#fff" stroke-width="2.5" opacity=".85"/></pattern>
+    </defs>
+    <ellipse cx="200" cy="490" rx="120" ry="14" fill="#0003"/>
+    <g id="farmer">
+      <!-- legs and dhoti -->
+      <path d="M150 318h100l14 152h-54l-10-88-10 88h-54z" fill="#f6f2e6" stroke="#d6cfba" stroke-width="2"/>
+      <path d="M200 330v50" stroke="#d6cfba" stroke-width="2"/>
+      <ellipse cx="166" cy="478" rx="26" ry="9" fill="#6b3e1f"/><ellipse cx="234" cy="478" rx="26" ry="9" fill="#6b3e1f"/>
+      <ellipse cx="166" cy="472" rx="18" ry="7" fill="#8a5531"/><ellipse cx="234" cy="472" rx="18" ry="7" fill="#8a5531"/>
+      <!-- kurta -->
+      <path d="M145 205q55-16 110 0l12 127q-67 18-134 0z" fill="#4f86c6"/>
+      <path d="M200 200v62" stroke="#3a6aa3" stroke-width="3"/>
+      <circle cx="200" cy="218" r="2.6" fill="#fff"/><circle cx="200" cy="234" r="2.6" fill="#fff"/><circle cx="200" cy="250" r="2.6" fill="#fff"/>
+      <!-- gamcha towel -->
+      <path d="M226 198l26 8-62 128-24-6z" fill="url(#check)"/>
+      <!-- right arm with sickle (viewer's left) -->
+      <g id="armL">
+        <path d="M152 208q-30 30-36 80l22 5q6-42 28-66z" fill="#4f86c6"/>
+        <path d="M128 290l-6 18" stroke="#b07548" stroke-width="18" stroke-linecap="round"/>
+        <rect x="114" y="300" width="11" height="44" rx="5" fill="#7a4a22"/>
+        <rect x="112" y="282" width="15" height="9" rx="2" fill="#8b959e"/>
+        <path d="M117 284C111 228 72 200 44 226c8 7 13 4 20-1 26-17 46 12 49 59z" fill="#d3dae0" stroke="#7d8892" stroke-width="2"/>
+        <path d="M66 222c22-10 38 10 44 50" stroke="#fff" stroke-width="2" fill="none" opacity=".8"/>
+        <circle cx="121" cy="300" r="14" fill="#b07548"/>
+        <path d="M110 296h20M110 303h20" stroke="#8a5531" stroke-width="2"/>
+      </g>
+      <!-- left arm with rice plant (viewer's right) -->
+      <g id="armR">
+        <path d="M248 208q32 16 44 52l-20 10q-10-26-34-42z" fill="#4f86c6"/>
+        <path d="M282 266l18-36" stroke="#b07548" stroke-width="18" stroke-linecap="round"/>
+        <g id="rice">
+          <path d="M296 238l-6 22M300 238v26M304 238l7 22M298 240l-12 14" stroke="#7a5230" stroke-width="1.6"/>
+          <ellipse cx="300" cy="262" rx="15" ry="8" fill="#6b4423"/>
+          <path d="M298 222q-4-60-12-112M301 222q3-60 16-118M302 222q12-50 34-92M297 222q-14-46-34-80" stroke="#4d8f2a" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+          <path d="M300 218q-30-40-46-46q24 22 42 50zM302 214q34-34 54-36q-30 14-50 42zM299 200q-10-50-30-70q18 30 26 72zM303 190q22-40 44-50q-24 20-40 54z" fill="#5fae34"/>
+          <g id="panicles" stroke="#b98a12" stroke-width="2" fill="none"></g>
+          <g id="grains" fill="#e9b923" stroke="#b98a12" stroke-width=".6"></g>
+        </g>
+        <circle cx="301" cy="228" r="14" fill="#b07548"/>
+        <path d="M291 223h20M291 230h20" stroke="#8a5531" stroke-width="2"/>
+      </g>
+      <!-- neck and head -->
+      <rect x="188" y="170" width="24" height="34" rx="8" fill="#9c6640"/>
+      <g id="head">
+        <ellipse cx="160" cy="142" rx="8" ry="12" fill="#a56d44"/><ellipse cx="240" cy="142" rx="8" ry="12" fill="#a56d44"/>
+        <circle id="ear-glow" cx="240" cy="142" r="16" fill="none" stroke="#e03131" stroke-width="3"/>
+        <ellipse cx="200" cy="138" rx="41" ry="47" fill="#b07548"/>
+        <ellipse cx="178" cy="160" rx="9" ry="5" fill="#c9805a" opacity=".5"/><ellipse cx="222" cy="160" rx="9" ry="5" fill="#c9805a" opacity=".5"/>
+        <!-- turban -->
+        <path d="M156 128q-2-58 44-64q46 6 44 64q-20-20-44-20t-44 20z" fill="#fbfaf5" stroke="#ddd6c4" stroke-width="2"/>
+        <path d="M160 116q40-28 80 0M164 100q36-24 72 0" stroke="#e8641b" stroke-width="5" fill="none"/>
+        <path d="M168 86q32-18 64 0" stroke="#ddd6c4" stroke-width="3" fill="none"/>
+        <circle cx="240" cy="98" r="11" fill="#fbfaf5" stroke="#ddd6c4" stroke-width="2"/>
+        <path d="M246 104q10 18 4 34" stroke="#fbfaf5" stroke-width="8" stroke-linecap="round" fill="none"/>
+        <!-- face -->
+        <path d="M175 121q9-6 18-1M207 120q9-5 18 1" stroke="#2a1a10" stroke-width="3.6" fill="none" stroke-linecap="round"/>
+        <g id="eyes"><ellipse cx="184" cy="134" rx="4.6" ry="5.4" fill="#21150c"/><ellipse cx="216" cy="134" rx="4.6" ry="5.4" fill="#21150c"/><circle cx="185.5" cy="132" r="1.4" fill="#fff"/><circle cx="217.5" cy="132" r="1.4" fill="#fff"/></g>
+        <path d="M178 145q6 3 12 0M210 145q6 3 12 0" stroke="#8a5531" stroke-width="1.5" fill="none"/>
+        <path d="M200 138q-6 15-1 19q6 2 9-2" stroke="#7d4a2a" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+        <ellipse id="mouth" cx="200" cy="173" rx="9" ry="1.6" fill="#5a1d14"/>
+        <path id="stache" d="M177 163q12-9 23-2q11-7 23 2q5 6 11 2q-8 11-22 5q-12-3-24 0q-14 6-22-5q6 4 11-2z" fill="#2a1a10"/>
+        <path d="M188 182q12 6 24 0" stroke="#8a5531" stroke-width="1.6" fill="none" opacity=".6"/>
+        <g id="dots" fill="#fff" stroke="#1d2a17" stroke-width="1.2"><circle cx="262" cy="72" r="5"/><circle cx="278" cy="58" r="7"/><circle cx="298" cy="40" r="9"/></g>
+      </g>
+    </g>
+  </svg>
+</section>
+
+<style>
+#panel{background:var(--card);display:flex;flex-direction:column;min-height:520px;border-inline-start:1px solid var(--line)}
+#settings{display:flex;gap:10px;flex-wrap:wrap;padding:14px 16px;border-bottom:1px solid var(--line)}
+#settings label{display:grid;gap:2px;font-size:13px;color:var(--muted);flex:1 1 150px}
+select,#q{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;font-size:16px}
+#log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;max-height:56vh;min-height:240px}
+.msg{max-width:88%;padding:10px 14px;border-radius:14px;white-space:pre-wrap}
+.bot{background:light-dark(#eaf4df,#1f3a24);align-self:flex-start;border-end-start-radius:4px}
+.you{background:var(--acc);color:#fff;align-self:flex-end;border-end-end-radius:4px}
+.sys{align-self:center;font-size:13px;color:var(--muted);text-align:center}
+#chips{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 10px}
+#chips button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;min-height:40px;cursor:pointer;font-size:14px}
+#chips button:hover{border-color:var(--acc)}
+#bar{display:flex;gap:8px;padding:12px 16px 16px;align-items:center;border-top:1px solid var(--line)}
+#q{flex:1}
+#mic{width:60px;height:60px;border-radius:50%;border:0;background:var(--field);color:#fff;cursor:pointer;flex:none;display:grid;place-items:center}
+#mic.on{background:#e03131;animation:pulse 1s infinite}
+#mic svg{width:26px;height:26px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--acc);color:#fff;font-weight:600;cursor:pointer}
+#stop{background:var(--muted)}
+#panel small{display:block;padding:0 16px 14px;color:var(--muted);font-size:13px}
+</style>
+<section id="panel" aria-label="Conversation">
+  <div id="settings">
+    <label>Language<select id="lang"><option value="en">English</option><option value="te">Telugu</option><option value="hi">Hindi</option></select></label>
+    <label>Voice (male)<select id="voice"></select></label>
+  </div>
+  <div id="log" aria-live="polite"></div>
+  <div id="chips"></div>
+  <form id="bar">
+    <button type="button" id="mic" aria-label="Talk to Raithu Mitra" title="Tap and speak"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <input id="q" autocomplete="off" placeholder="Ask about paddy, soil, pests…" aria-label="Your question">
+    <button class="btn" id="send">Ask</button>
+    <button class="btn" type="button" id="stop" title="Stop talking">Stop</button>
+  </form>
+  <small>Tap the mic, speak, and pause; he replies out loud. Answers come from UrbanKisan AI, so check big decisions with your local Krishi Vigyan Kendra.</small>
+</section>
+</main>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const app=$('#app'),log=$('#log'),inp=$('#q'),st=$('#status'),mic=$('#mic'),vsel=$('#voice'),lsel=$('#lang'),bubble=$('#bubble'),mouth=$('#mouth'),stache=$('#stache');
+
+/* rice grains along drooping panicles */
+const P=[[286,110,276,92,262,120],[317,104,312,84,296,112],[336,130,344,112,352,140],[263,142,250,128,244,156]];
+let pp='',gg='';
+for(const [x0,y0,cx,cy,x1,y1] of P){
+  pp+=`<path d="M${x0} ${y0}Q${cx} ${cy} ${x1} ${y1}"/>`;
+  for(let i=1;i<=9;i++){const t=i/9,u=1-t;
+    const x=u*u*x0+2*u*t*cx+t*t*x1,y=u*u*y0+2*u*t*cy+t*t*y1;
+    const dx=2*u*(cx-x0)+2*t*(x1-cx),dy=2*u*(cy-y0)+2*t*(y1-cy);
+    const a=Math.atan2(dy,dx)*180/Math.PI, s=i%2?3:-3;
+    gg+=`<ellipse cx="${(x+s*Math.sin(a*Math.PI/180)).toFixed(1)}" cy="${(y-s*Math.cos(a*Math.PI/180)).toFixed(1)}" rx="3.6" ry="1.9" transform="rotate(${a.toFixed(0)} ${x.toFixed(1)} ${y.toFixed(1)})"/>`;}
+}
+$('#panicles').innerHTML=pp;$('#grains').innerHTML=gg;
+
+const L={
+ en:{code:'en-IN',hi:"Namaskaram! I'm Raithu Mitra, your farming friend. Ask me anything about paddy, soil, water or pests.",hello:'Say hello',chips:['When should I transplant paddy?','How do I control stem borer?','Which fertilizer for rice, and when?','How to save water in paddy?']},
+ te:{code:'te-IN',hi:'నమస్కారం! నేను రైతు మిత్రను. వరి, నేల, నీరు, పురుగుల గురించి ఏదైనా అడగండి.',hello:'నమస్కారం',chips:['వరి నాట్లు ఎప్పుడు వేయాలి?','కాండం తొలిచే పురుగు నివారణ ఎలా?','వరికి ఏ ఎరువు వేయాలి?']},
+ hi:{code:'hi-IN',hi:'नमस्ते! मैं रैतु मित्र हूँ, आपका खेती का साथी। धान, मिट्टी, पानी या कीटों के बारे में कुछ भी पूछिए।',hello:'नमस्ते',chips:['धान की रोपाई कब करें?','तना छेदक कीट से कैसे बचें?','धान में कौन सी खाद डालें?']}
+};
+let lang='en';
+const MALE=/\b(male|man|david|mark|ravi|rishi|hemant|madhur|mohan|gagan|prabhat|daniel|alex|fred|george|guy|james|thomas|aaron|arthur|oliver|ryan|eric|christopher|andrew|brian|roger|steffan|liam|kumar|valluvar)\b/i;
+const FEMALE=/female|woman|zira|heera|swara|veena|lekha|kalpana|neerja|samantha|karen|susan|sangeeta|shruti|sapna|aria|jenny|emma|libby|sonia|natasha|moira|tessa|fiona|victoria|google (hindi|తెలుగు)/i;
+let voices=[],ctrl=null,busy=false;
+
+function setState(s){app.dataset.state=s;st.textContent={idle:'Ready',listening:'Listening…',thinking:'Thinking…',speaking:'Speaking'}[s];}
+function add(who,text){const d=document.createElement('div');d.className='msg '+who;d.textContent=text;log.append(d);log.scrollTop=log.scrollHeight;return d;}
+function showBubble(t){bubble.textContent=t;bubble.classList.toggle('show',!!t);}
+
+/* ---------- voices (browser speech synthesis) ---------- */
+function fillVoices(){
+  const prev=vsel.value;
+  try{voices=window.speechSynthesis?speechSynthesis.getVoices():[];}catch(e){voices=[];}
+  const pre=L[lang].code.slice(0,2);
+  const mine=voices.filter(v=>v.lang&&v.lang.toLowerCase().startsWith(pre));
+  const male=mine.filter(v=>MALE.test(v.name)&&!FEMALE.test(v.name));
+  const other=mine.filter(v=>!male.includes(v)&&!FEMALE.test(v.name));
+  const esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+  let h='';
+  if(male.length)h+='<optgroup label="Device male voices">'+male.map(v=>`<option value="${esc(v.voiceURI)}">${esc(v.name)}</option>`).join('')+'</optgroup>';
+  if(other.length)h+='<optgroup label="Device voices, deepened">'+other.map(v=>`<option value="${esc(v.voiceURI)}">${esc(v.name)} (deep)</option>`).join('')+'</optgroup>';
+  if(!h)h='<option value="">Default device voice (deepened)</option>';
+  vsel.innerHTML=h;
+  if(prev&&[...vsel.options].some(o=>o.value===prev))vsel.value=prev;
+}
+try{if(window.speechSynthesis){fillVoices();speechSynthesis.onvoiceschanged=fillVoices;}}catch(e){}
+
+function speakOne(text){
+  return new Promise(res=>{
+    if(!window.speechSynthesis){res();return;}
+    const u=new SpeechSynthesisUtterance(text);
+    const vo=voices.find(x=>x.voiceURI===vsel.value);
+    if(vo){u.voice=vo;u.lang=vo.lang;}else u.lang=L[lang].code;
+    const isMale=vo&&MALE.test(vo.name)&&!FEMALE.test(vo.name);
+    u.pitch=isMale?0.92:0.62;u.rate=0.97;
+    u.onboundary=()=>{kick=1;};
+    let done=false;const fin=()=>{if(!done){done=true;clearTimeout(guard);res();}};
+    const guard=setTimeout(fin,Math.max(4000,text.length*160));
+    u.onend=fin;u.onerror=fin;
+    speechSynthesis.speak(u);
+  });
+}
+
+/* ---------- speech queue ---------- */
+const q=[];let playing=false,gen=0,talking=false,kick=0;
+function say(t){t=(t||'').replace(/[*#_`>]/g,'').trim();if(!t)return;q.push(t);if(!playing)pump();}
+function sayAll(t){for(const s of (t.match(/[^.!?।\n]+[.!?।]*/g)||[]))say(s);}
+async function pump(){
+  playing=true;const my=gen;talking=true;setState('speaking');
+  while(q.length&&my===gen){const t=q.shift();showBubble(t);await speakOne(t);}
+  if(my===gen){playing=false;talking=false;showBubble('');setState(busy?'thinking':'idle');}
+}
+function hush(){gen++;q.length=0;playing=false;talking=false;showBubble('');
+  try{speechSynthesis.cancel();}catch(e){}}
+
+/* ---------- lip sync ---------- */
+let open=1.6,target=1.6,last=0;
+function frame(ts){
+  if(talking){if(ts-last>85||kick){target=kick?7.5:1.5+Math.random()*6.5;kick=0;last=ts;}}else target=1.6;
+  open+=(target-open)*0.35;
+  mouth.setAttribute('ry',open.toFixed(2));mouth.setAttribute('rx',(9-open*0.25).toFixed(2));
+  stache.setAttribute('transform',`translate(0 ${(-(open-1.6)*0.35).toFixed(2)})`);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------- brain: UrbanKisan AI backend ---------- */
+const OFF=[[/transplant|నాట్లు|रोपाई/i,'Transplant paddy seedlings when they are twenty to twenty five days old, two or three per hill, in well puddled soil with a thin layer of water.'],[/borer|తొలిచే|छेदक/i,'For stem borer, remove and destroy dead hearts early, use pheromone traps, and spray only if damage crosses the threshold, following the label dose.'],[/fertili|ఎరువు|खाद/i,'Give phosphorus and potash at planting, and split nitrogen into three doses: at planting, at tillering and at panicle start. A soil test gives the exact amount.']];
+function offline(t){for(const [r,a] of OFF)if(r.test(t))return a;return null;}
+
+async function ask(text){
+  text=(text||'').trim();if(!text)return;
+  hush();if(ctrl)ctrl.abort();
+  inp.value='';add('you',text);
+  busy=true;setState('thinking');
+  const el=add('bot','…');
+  const c=ctrl=new AbortController();
+  try{
+    const r=await fetch('/api/public-ai/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:text,language:lang}),signal:c.signal});
+    const data=await r.json().catch(()=>({}));
+    if(c!==ctrl)return;
+    if(!r.ok||!data.answer)throw new Error(data.error||'No answer');
+    const answer=String(data.answer).replace(/[*#_`>]/g,'').trim();
+    el.textContent=answer;log.scrollTop=log.scrollHeight;
+    busy=false;sayAll(answer);
+  }catch(e){
+    if(c!==ctrl||c.signal.aborted)return;
+    const fb=offline(text);
+    el.textContent=fb||'Sorry, I could not answer just now. Please ask again.';
+    busy=false;if(fb)say(fb);
+  }
+  busy=false;if(!playing)setState('idle');
+}
+
+/* ---------- dictation (browser speech recognition) ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,listening=false;
+if(!SR){mic.hidden=true;add('sys','Voice input is not available in this browser. Type your question and he will still answer out loud.');}
+mic.addEventListener('click',()=>{
+  if(!SR)return;
+  if(listening){rec&&rec.stop();return;}
+  hush();
+  let heard='';
+  rec=new SR();rec.lang=L[lang].code;rec.interimResults=true;rec.continuous=false;
+  rec.onstart=()=>{listening=true;mic.classList.add('on');setState('listening');};
+  rec.onresult=e=>{let interim='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)heard+=r[0].transcript+' ';else interim+=r[0].transcript;}inp.value=(heard+interim).trim();};
+  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){mic.hidden=true;add('sys','Microphone is off. Type your question instead.');}};
+  rec.onend=()=>{listening=false;mic.classList.remove('on');if(app.dataset.state==='listening')setState('idle');const t=(heard||inp.value).trim();if(t)ask(t);};
+  try{rec.start();}catch(e){setState('idle');}
+});
+
+/* ---------- UI ---------- */
+function chips(){$('#chips').replaceChildren(...['',...L[lang].chips].map((c,i)=>{const b=document.createElement('button');b.type='button';b.textContent=i?c:L[lang].hello;b.onclick=()=>{if(i)ask(c);else{hush();add('bot',L[lang].hi);sayAll(L[lang].hi);}};return b;}));}
+$('#bar').addEventListener('submit',e=>{e.preventDefault();ask(inp.value);});
+$('#stop').addEventListener('click',()=>{hush();if(ctrl){ctrl.abort();ctrl=null;}busy=false;setState('idle');});
+lsel.addEventListener('change',()=>{lang=lsel.value;fillVoices();chips();});
+add('bot',L.en.hi);chips();setState('idle');
+}
+</script>
+</body>
+</html>

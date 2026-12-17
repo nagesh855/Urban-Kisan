@@ -1,0 +1,6 @@
+{
+  "name": "UrbanKisan AI",
+  "description": "Multilingual urban farming companion for Indian terrace, balcony, and kitchen garden growers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

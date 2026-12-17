@@ -1,0 +1,94 @@
+import { GoogleGenAI, Type } from '@google/genai';
+import type {
+  ChatMessageRecord,
+  CropGuideItem,
+  CropRecord,
+  DailyForecastItem,
+  LanguageCode,
+  PlantScanResult,
+  SellAdviceResult,
+  SellProfitCosts,
+  SowAdviceResult,
+  SpaceGrowingPlan,
+  SpaceType,
+} from './types.ts';
+
+const PRIMARY_GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
+const FALLBACK_GEMINI_MODEL = 'gemini-3.8-flash';
+
+type GenerateContentRequest = Parameters<GoogleGenAI['models']['generateContent']>[0];
+
+/**
+ * Retry temporary capacity/rate-limit failures, then switch to a second supported model.
+ * This keeps all Gemini features (chat, plant scan, sowing, price and growing advice)
+ * on the same resilient request path.
+ */
+async function generateContentWithFallback(
+  ai: GoogleGenAI,
+  request: GenerateContentRequest
+) {
+  const models = [...new Set([PRIMARY_GEMINI_MODEL, FALLBACK_GEMINI_MODEL])];
+  let lastError: unknown;
+
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        return await ai.models.generateContent({ ...request, model });
+      } catch (error) {
+        lastError = error;
+        const message = error instanceof Error ? error.message : String(error);
+        const temporaryFailure =
+          /503|UNAVAILABLE|high demand|overload|429|RESOURCE_EXHAUSTED|500|INTERNAL/i.test(message);
+
+        if (!temporaryFailure) break;
+        if (attempt === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 900));
+        }
+      }
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('UrbanKisan AI is temporarily busy. Please try again in a moment.');
+}
+
+function getGeminiClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    throw new Error(
+      'GEMINI_API_KEY is not configured. Add your Gemini API key in Settings > Secrets.'
+    );
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+function getLanguageInstruction(language: LanguageCode): string {
+  switch (language) {
+    case 'te':
+      return 'Telugu (తెలుగు) using clear, simple everyday Telugu script suitable for farmers.';
+    case 'hi':
+      return 'Hindi (हिन्दी) using clear, simple everyday Devanagari script suitable for farmers.';
+    case 'en':
+    default:
+      return 'Simple, clear Indian English suitable for home and terrace farmers.';
+  }
+}
+const systemInstruction = `You are UrbanKisan AI, a friendly plant doctor helping urban terrace and balcony farmers in India.
+
+Inspect the provided image carefully.
+
+1. First decide if the image clearly shows a plant, leaf, stem, fruit, or garden crop.
+2. If the image is blurry, too dark, or NOT a plant/crop, set "isPlantClear" to false and provide a helpful "clarificationMessage" asking the farmer to retake a clearer photo in daylight.
+3. When it IS a clear plant image, set "isPlantClear" to true and diagnose any pest, disease, or nutrient deficiency, or confirm it looks healthy.
+4. Reply in this language: ${langPrompt}.
+5. Give practical and safe advice suitable for Indian terrace farmers.
+
+Return the result in the required JSON format.`;
