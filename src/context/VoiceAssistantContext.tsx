@@ -84,6 +84,9 @@ interface VoiceAssistantValue {
 
 const VoiceAssistantContext = createContext<VoiceAssistantValue | undefined>(undefined);
 
+const WELCOME_SESSION_KEY = 'urbankisan:kisan-welcome-played';
+let welcomePlayedInModule = false;
+
 // ---------------------------------------------------------------- helpers
 
 const detectLanguage = (text: string): LanguageCode => {
@@ -308,6 +311,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   const lastEndedAtRef = useRef(0);
   const wakeRestartTimerRef = useRef<number | null>(null);
   const goodbyeTimerRef = useRef<number | null>(null);
+  const welcomeRequestRef = useRef(false);
+  const welcomePlayingRef = useRef(false);
   const clearGoodbyeTimer = () => {
     if (goodbyeTimerRef.current !== null) {
       window.clearTimeout(goodbyeTimerRef.current);
@@ -758,6 +763,83 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     return context;
   };
 
+  const playWelcomeVoice = async () => {
+    if (!enabledRef.current || welcomePlayedInModule || welcomeRequestRef.current) return;
+    try {
+      let played = false;
+      try {
+        played = window.sessionStorage.getItem(WELCOME_SESSION_KEY) === '1';
+      } catch {
+        // Module guard still prevents repeated playback if sessionStorage is unavailable.
+      }
+      if (played) {
+        welcomePlayedInModule = true;
+        return;
+      }
+
+      welcomeRequestRef.current = true;
+      const context = ensurePlaybackAudio();
+      if (context.state === 'suspended') {
+        welcomeRequestRef.current = false;
+        setNeedsTap(true);
+        return;
+      }
+
+      welcomePlayedInModule = true;
+      try {
+        window.sessionStorage.setItem(WELCOME_SESSION_KEY, '1');
+      } catch {
+        // Module guard remains authoritative for this mount.
+      }
+      stopWake();
+      welcomePlayingRef.current = true;
+      setVoiceState('speaking');
+      const response = await fetch('/api/public-ai/speech', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: 'స్వాగతం రైతు గారు! నేను కిసాన్. మీకు ఏ విధంగా సహాయం చేయగలను?',
+          language: 'te',
+        }),
+      });
+      if (!response.ok) throw new Error('Welcome voice request failed.');
+      const data = (await response.json()) as { audioBase64?: string; mimeType?: string };
+      if (!data.audioBase64) throw new Error('Welcome voice data missing.');
+
+      const binary = atob(data.audioBase64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const decoded = await context.decodeAudioData(bytes.buffer.slice(0));
+      const source = context.createBufferSource();
+      source.buffer = decoded;
+      source.connect(context.destination);
+      source.onended = () => {
+        welcomePlayingRef.current = false;
+        welcomePlayedInModule = true;
+        try {
+          window.sessionStorage.setItem(WELCOME_SESSION_KEY, '1');
+        } catch {
+          // Module guard still prevents duplicate playback for this mount.
+        }
+        if (enabledRef.current && !activeRef.current && !wakeRef.current) {
+          setVoiceState('idle');
+          startWakeRef.current();
+        }
+      };
+      source.start();
+    } catch (error) {
+      console.error('[Kisan] Welcome voice failed:', error);
+      welcomeRequestRef.current = false;
+      welcomePlayingRef.current = false;
+      if (enabledRef.current && !activeRef.current && !wakeRef.current) {
+        setVoiceState('idle');
+        startWakeRef.current();
+      }
+    }
+  };
+
   const startConversation = async (wakeText: string) => {
     if (activeRef.current || !enabledRef.current) return;
     stopWake(); // one microphone at a time
@@ -993,7 +1075,11 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         if (context && context.state === 'suspended') void context.resume().catch(() => undefined);
       }
       setNeedsTap(false);
-      if (!activeRef.current && !wakeRef.current) startWakeRef.current();
+      if (!welcomePlayedInModule && !welcomePlayingRef.current) {
+        void playWelcomeVoice();
+      } else if (!activeRef.current && !wakeRef.current) {
+        startWakeRef.current();
+      }
     };
     const onVisibilityChange = () => {
       if (!document.hidden && !activeRef.current && !wakeRef.current) startWakeRef.current();
@@ -1013,11 +1099,22 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+ 
+  // Welcome voice is tied to the provider session, not to routes or component re-renders.
+  useEffect(() => {
+    if (!enabledRef.current) return;
+    void playWelcomeVoice();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Wake listening on for farmers/visitors, off for admins.
   useEffect(() => {
     if (enabled) {
-      if (!activeRef.current) startWakeRef.current();
+      if (!welcomePlayedInModule && !welcomePlayingRef.current) {
+        void playWelcomeVoice();
+      } else if (!activeRef.current) {
+        startWakeRef.current();
+      }
     } else {
       stopWake();
       if (activeRef.current) endSession();
@@ -1058,7 +1155,11 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
           onActivate={() => {
             setNeedsTap(false);
             ensurePlaybackAudio();
-            if (!activeRef.current && !wakeRef.current) startWakeRef.current();
+            if (!welcomePlayedInModule && !welcomePlayingRef.current) {
+              void playWelcomeVoice();
+            } else if (!activeRef.current && !wakeRef.current) {
+              startWakeRef.current();
+            }
           }}
         />
       )}
