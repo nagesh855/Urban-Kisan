@@ -192,6 +192,7 @@ async function startServer() {
 
   liveSockets.on('connection', async (ws) => {
     console.log('Live: client connected, connecting to Gemini...');
+    const deliveredAudioChunks = new Set<string>();
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
       console.error('Live: GEMINI_API_KEY missing');
@@ -353,7 +354,8 @@ async function startServer() {
 
             for (const part of serverContent?.modelTurn?.parts || []) {
               const inlineData = part.inlineData;
-              if (inlineData?.data) {
+              if (inlineData?.data && !deliveredAudioChunks.has(inlineData.data)) {
+                deliveredAudioChunks.add(inlineData.data);
                 ws.send(JSON.stringify({
                   type: 'audio',
                   audioBase64: inlineData.data,
@@ -371,6 +373,7 @@ async function startServer() {
             }
 
             if (serverContent?.turnComplete) {
+              deliveredAudioChunks.clear();
               ws.send(JSON.stringify({ type: 'turn_complete' }));
             }
           },
