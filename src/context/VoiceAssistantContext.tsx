@@ -1040,6 +1040,9 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
           active={active}
           getOutputLevel={getOutputLevel}
           raised={raised}
+          onActivate={() => {
+            if (!activeRef.current) startConversationRef.current('Kisan');
+          }}
         />
       )}
     </VoiceAssistantContext.Provider>
