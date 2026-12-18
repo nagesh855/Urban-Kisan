@@ -191,6 +191,15 @@ const isExactKisanWakeText = (text: string) => {
   return ['kisan', 'kisaan', 'kissan', 'కిసాన్', 'కిసను', 'किसान', 'किसन'].includes(normalized);
 };
 
+// Telugu farmers commonly use “మాట్లాడు / matladu” as a direct command to wake Kisan.
+// Accept these short forms from standby; otherwise the UI reports the word as heard but
+// remains idle waiting for the exact name.
+const isTeluguSpeakWakeCommand = (text: string) =>
+  ['matladu', 'matladandi', 'matlaadu', 'matlaadandi', 'మాట్లాడు', 'మాట్లాడండి'].includes(compact(text));
+
+const isWakeActivationText = (text: string) =>
+  isExactKisanWakeText(text) || isKisanGreetingText(text) || isTeluguSpeakWakeCommand(text);
+
 const isKisanGreetingText = (text: string) => {
   const normalized = compact(text);
   return [
@@ -296,7 +305,6 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   const socketRef = useRef<WebSocket | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
   const micReaderRef = useRef<MicReader | null>(null);
-  const voiceRecognitionRef = useRef<{ start: () => void; stop: () => void } | null>(null);
   const playbackContextRef = useRef<AudioContext | null>(null);
   const playbackAnalyserRef = useRef<AnalyserNode | null>(null);
   const analyserBufferRef = useRef<Float32Array<ArrayBuffer> | null>(null);
@@ -362,9 +370,10 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     return context;
   };
 
-  const playSpeechAudio = async (base64: string, mimeType: string, language: LanguageCode) => {
+  const playSpeechAudio = async (base64: string, mimeType: string, language: LanguageCode, fallbackText: string) => {
     const context = playbackContextRef.current || ensurePlaybackAudio();
     try {
+      if (context.state === 'suspended') await context.resume();
       const binary = atob(base64);
       const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
@@ -378,7 +387,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       };
       source.start();
     } catch {
-      speakWithBrowserFallback('I could not play the voice answer.', language);
+      speakWithBrowserFallback(fallbackText, language);
     }
   };
 
@@ -483,8 +492,6 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     clearSpeechFallbackTimer();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     stopPlayback();
-    voiceRecognitionRef.current?.stop();
-    voiceRecognitionRef.current = null;
     micReaderRef.current?.stop();
     micReaderRef.current = null;
     micStreamRef.current?.getTracks().forEach((track) => track.stop());
@@ -774,7 +781,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
           return;
         }
         const recognition = new Recognition();
-        recognition.lang = 'en-IN';
+        recognition.lang = localeOf(language);
         recognition.continuous = false;
         recognition.interimResults = false;
         recognition.maxAlternatives = 3;
@@ -786,7 +793,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
             const alternatives = Array.from(event.results[0] || [])
               .map((result) => result.transcript)
               .filter(Boolean);
-            resolve(alternatives.find((text) => isExactKisanWakeText(text) || isKisanGreetingText(text)) || alternatives[0] || '');
+            resolve(alternatives.find(isWakeActivationText) || alternatives[0] || '');
           };
           recognition.onerror = () => resolve('');
           recognition.onend = () => resolve('');
@@ -799,7 +806,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         if (heard) setWakeHeard(heard);
         // Cooldown after a conversation, and "కిసాన్ ఆపు" while idle, never start one.
         const coolingDown = Date.now() - lastEndedAtRef.current < WAKE_COOLDOWN_MS;
-        if ((isExactKisanWakeText(heard) || isKisanGreetingText(heard)) && !coolingDown && !isStopPhrase(heard) && wakeRef.current && !activeRef.current) {
+        if (isWakeActivationText(heard) && !coolingDown && !isStopPhrase(heard) && wakeRef.current && !activeRef.current) {
           stopWake();
           startConversationRef.current(heard || 'Kisan');
         }
@@ -882,10 +889,15 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     const remainder = wakeText
       .replace(/^.*?(kisaa?n|kissaa?n|కిసాన్|కిసాను|కిసన్|किसान|किसन)[\s,.!?]*/iu, '')
       .trim();
+    
     if (isExactKisanWakeText(wakeText)) {
-      pendingFirstTurnRef.current = null;
+  pendingFirstTurnRef.current = 'నమస్కారం';
+}
+      else if (isTeluguSpeakWakeCommand(wakeText)) {
+      pendingFirstTurnRef.current = 'నమస్కారం';
     } else if (isKisanGreetingText(wakeText) || isGreetingOnlyText(remainder) || isGreetingOnlyText(wakeText)) {
-      pendingFirstTurnRef.current = 'Hi';
+      const wakeLanguage = detectLanguage(wakeText);
+      pendingFirstTurnRef.current = wakeLanguage === 'te' ? 'నమస్కారం' : wakeLanguage === 'hi' ? 'नमस्ते' : 'Hi';
     } else if (remainder) {
       pendingFirstTurnRef.current = wakeText.trim();
     } else {
@@ -924,68 +936,6 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     }
     micStreamRef.current = stream;
     setPermissionStatus('Microphone permission granted');
-
-    const speechWindow = window as Window & {
-      SpeechRecognition?: new () => {
-        lang: string;
-        continuous: boolean;
-        interimResults: boolean;
-        onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-        onerror: (() => void) | null;
-        onend: (() => void) | null;
-        start: () => void;
-        stop: () => void;
-      };
-      webkitSpeechRecognition?: new () => {
-        lang: string;
-        continuous: boolean;
-        interimResults: boolean;
-        onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-        onerror: (() => void) | null;
-        onend: (() => void) | null;
-        start: () => void;
-        stop: () => void;
-      };
-    };
-    const Recognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
-    if (Recognition) {
-      const recognition = new Recognition();
-      recognition.lang = 'en-IN';
-      recognition.continuous = true;
-      recognition.interimResults = false;
-      recognition.onresult = (event) => {
-        for (let i = event.results.length - 1; i >= 0; i -= 1) {
-          const result = event.results[i];
-          const first = result[0];
-          if (!first?.transcript) continue;
-          const transcript = first.transcript.trim();
-          if (!transcript) continue;
-          const language = /[ఀ-౿]/u.test(transcript)
-            ? 'te'
-            : /[ऀ-ॿ]/u.test(transcript)
-              ? 'hi'
-              : 'en';
-          void processVoiceUtterance([], transcript, language);
-          break;
-        }
-      };
-      recognition.onerror = () => undefined;
-      recognition.onend = () => {
-        if (activeRef.current) {
-          try {
-            recognition.start();
-          } catch {
-            // Recognition may be suspended while the browser is speaking.
-          }
-        }
-      };
-      voiceRecognitionRef.current = recognition;
-      try {
-        recognition.start();
-      } catch {
-        voiceRecognitionRef.current = null;
-      }
-    }
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = new WebSocket(`${protocol}//${window.location.host}/api/live`);
@@ -1162,61 +1112,25 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       return new Uint8Array(buffer);
     };
 
-    let restNoise = 0.01;
-    let restSpeaking = false;
-    let restSpeechMs = 0;
-    let restSilenceMs = 0;
-    let restChunks: Float32Array[] = [];
-    let restPreRoll: Float32Array[] = [];
-    let restInFlight = false;
+   micReaderRef.current = startMicReader(stream, 2048, (input, sampleRate) => {
+  if (!activeRef.current) return;
 
-    micReaderRef.current = startMicReader(stream, 2048, (input, sampleRate) => {
-      if (!activeRef.current) return;
-      const ratio = sampleRate / 16000;
-      const down = new Float32Array(Math.floor(input.length / ratio));
-      let sum = 0;
-      for (let i = 0; i < down.length; i += 1) {
-        const sample = input[Math.round(i * ratio)] || 0;
-        down[i] = sample;
-        sum += sample * sample;
-      }
-      const rms = Math.sqrt(sum / Math.max(1, down.length));
-      const frameMs = (down.length / 16000) * 1000;
-      const threshold = Math.max(0.02, restNoise * 3);
+  const socket = socketRef.current;
+  if (!socket || socket.readyState !== WebSocket.OPEN) return;
 
-      if (!restSpeaking) {
-        restPreRoll.push(down);
-        if (restPreRoll.length > 3) restPreRoll.shift();
-        if (rms > threshold) {
-          restSpeaking = true;
-          restChunks = [...restPreRoll];
-          restSpeechMs = frameMs;
-          restSilenceMs = 0;
-        } else {
-          restNoise = restNoise * 0.95 + rms * 0.05;
-        }
-        return;
-      }
+  const pcm = floatToPcm16(input, sampleRate);
+  if (!pcm.length) return;
 
-      restChunks.push(down);
-      restSpeechMs += frameMs;
-      restSilenceMs = rms > threshold * 0.6 ? 0 : restSilenceMs + frameMs;
-      if (restSilenceMs >= 600 || restSpeechMs >= 6000) {
-        const voicedMs = restSpeechMs - restSilenceMs;
-        const utteranceChunks = restChunks;
-        restSpeaking = false;
-        restChunks = [];
-        restPreRoll = [];
-        restSpeechMs = 0;
-        restSilenceMs = 0;
-        if (voicedMs >= 250 && !restInFlight && !voiceRecognitionRef.current) {
-          restInFlight = true;
-          void processVoiceUtterance(utteranceChunks).finally(() => {
-            restInFlight = false;
-          });
-        }
-      }
-    });
+  let binary = '';
+  for (let i = 0; i < pcm.length; i++) {
+    binary += String.fromCharCode(pcm[i]);
+  }
+
+  socket.send(JSON.stringify({
+    type: 'audio',
+    audioBase64: btoa(binary),
+  }));
+});
   };
   startConversationRef.current = (wakeText: string) => {
     void startConversation(wakeText);
@@ -1292,7 +1206,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       if (speechResponse.ok) {
         const speechData = (await speechResponse.json()) as { audioBase64?: string; mimeType?: string };
         if (speechData.audioBase64) {
-          await playSpeechAudio(speechData.audioBase64, speechData.mimeType || 'audio/wav', language);
+          await playSpeechAudio(speechData.audioBase64, speechData.mimeType || 'audio/wav', language, answer);
           return;
         }
       }

@@ -49,7 +49,7 @@ import {
 } from '../prices.ts';
 import { getRealWeatherForFarmer } from '../weather.ts';
 import { speakWithLive } from '../liveSpeech.ts';
-import type { CropSeason, LanguageCode, SellProfitCosts, SpaceType } from '../types.ts';
+import type { CropSeason, LanguageCode, SellProfitCosts, SpaceType, WeatherSnapshot } from '../types.ts';
 
 function parseDataUrlImage(dataUrl: unknown): { mimeType: string; base64: string; cleanUrl: string } | null {
   if (typeof dataUrl !== 'string') return null;
@@ -685,6 +685,12 @@ export function createFarmerRouter(): express.Router {
     const recentChat = getChatHistoryForFarmer(user.id);
     const parsedImage =
       typeof body.imageDataUrl === 'string' ? parseDataUrlImage(body.imageDataUrl) : null;
+    let currentWeather: WeatherSnapshot | undefined;
+    try {
+      currentWeather = await getRealWeatherForFarmer(user, language);
+    } catch (weatherError) {
+      console.warn('[KISAN WEATHER CONTEXT]', weatherError);
+    }
 
     try {
       const answer = await askFarmingAssistant({
@@ -696,6 +702,7 @@ export function createFarmerRouter(): express.Router {
         recentChat,
         imageBase64: parsedImage?.base64,
         mimeType: parsedImage?.mimeType,
+        weather: currentWeather,
       });
 
       const messages = await addChatMessagesForFarmer(user.id, [

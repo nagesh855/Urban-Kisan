@@ -11,6 +11,7 @@ import type {
   SowAdviceResult,
   SpaceGrowingPlan,
   SpaceType,
+  WeatherSnapshot,
 } from './types.ts';
 
 const PRIMARY_GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
@@ -134,7 +135,7 @@ Inspect the provided image carefully.
 1. First decide if the image clearly shows a plant, leaf, stem, fruit, or garden crop. If the image is blurry, too dark, or NOT a plant/crop, set "isPlantClear" to false and provide a helpful "clarificationMessage" asking the farmer to retake a clearer photo in daylight.
 2. When it IS a clear plant image, set "isPlantClear" to true and diagnose any pest, disease, or nutrient deficiency (or confirm it looks healthy).
 3. Prioritize practical organic treatments first (such as neem oil spray, buttermilk spray, garlic-chilli spray, hand-picking, pruning, cocopeat drainage, vermicompost).
-4. Include chemical_treatment only when helpful for medium/high problems, with exact safe home-garden dilution/usage and precautions.
+4. Include chemical_treatment only when clearly justified for medium/high problems. Never guess a dose; direct the farmer to the product label or local agriculture officer for exact safe use.
 5. ALL text values (clarificationMessage, crop, problem, cause, organic_treatment items, chemical_treatment fields, prevention items) MUST be written in ${langPrompt} Keep sentences short, simple, and free of markdown symbols.`;
 
   const response = await generateContentWithFallback(ai, {
@@ -148,22 +149,7 @@ Inspect the provided image carefully.
           },
         },
         {
-
-text: `You are a professional speech recognition engine for Indian farmers, specializing in Telugu, Hindi, and English agricultural conversations.
-
-TRANSCRIPTION RULES:
-1. Transcribe exactly what the speaker says. Never answer the question or translate it.
-2. Telugu must be written in Telugu script. Hindi must be written in Devanagari. English must be written in English.
-3. Preserve natural Telugu-English and Hindi-English code-mixing. Do not translate English farming terms into another language.
-4. Pay special attention to Indian agricultural vocabulary, including crop names, varieties, seeds, soil types, fertilizers, nutrients, irrigation, diseases, insects, pesticides, farming equipment, and cultivation methods.
-5. Recognize crop names such as banana (అరటి), paddy (వరి), chilli (మిరప), cotton (పత్తి), maize (మొక్కజొన్న), tomato (టమాటా), brinjal (వంకాయ), and sugarcane (చెరకు).
-6. Distinguish similar-sounding agricultural words using the actual audio context. Do not replace a word merely because another agricultural term seems more likely.
-7. Preserve numbers, quantities, units, crop varieties, and question meaning exactly as spoken.
-8. Do not add words, remove words, summarize, or correct the speaker's grammar.
-9. If a word is genuinely unclear, preserve the clearly audible words. Never invent the missing word.
-10. Identify the dominant spoken language as exactly one code: te, hi, or en.
-11. Return only the JSON matching the requested response schema.`
-
+          text: `Analyze this plant photo as a careful agricultural diagnostician. First verify that the image clearly shows a plant or crop. If it is blurry, too dark, too distant, or not a plant, set isPlantClear=false and problemCategory=unclear, and ask for a close, focused daylight photo. Do not guess a crop or diagnosis from weak visual evidence. For a clear image, describe only visible symptoms, give the most likely cause with uncertainty when needed, and distinguish pest, disease, nutrient_deficiency, healthy, or unclear. Give practical low-risk organic steps first. Recommend chemicals only when clearly justified; never invent a dose, and refer to the product label/local agriculture officer for exact use. Write every text field in ${langPrompt}, in short plain sentences without markdown.`
         },
       ],
     },
@@ -241,12 +227,17 @@ TRANSCRIPTION RULES:
     },
   });
 
-  const rawText = response.text?.trim();
+  const rawText = extractResponseText(response);
   if (!rawText) {
     throw new Error('Gemini returned an empty scan response. Please try again.');
   }
 
-  const parsed = JSON.parse(rawText) as Partial<PlantScanResult>;
+  let parsed: Partial<PlantScanResult>;
+  try {
+    parsed = JSON.parse(rawText) as Partial<PlantScanResult>;
+  } catch {
+    throw new Error('The plant analysis could not be read. Please retake a clear, close photo and try again.');
+  }
   const severity =
     parsed.severity === 'high' || parsed.severity === 'medium' || parsed.severity === 'low'
       ? parsed.severity
@@ -305,9 +296,9 @@ export function isAgricultureRelatedQuestion(question: string): boolean {
  if (unrelatedPatterns.some((pattern) => pattern.test(text))) return false;
 
  const agriculturePatterns = [
-   /\b(agriculture|agricultural|farming|farmer|farm|crop|crops|seed|seeds|soil|fertilizer|fertiliser|nutrient|irrigation|watering|pest|pests|disease|diseases|harvest|storage|market|mandi|subsidy|loan|insurance|livestock|dairy|poultry|paddy|rice|tomato|chilli|chili|cotton|maize|sugarcane|banana|onion|wheat)\b/u,
-   /(వ్యవసాయ|రైతు|పంట|విత్తన|నేల|మట్టి|ఎరువు|నీరు|పురుగు|నుపురుగు|తెగులు|రోగ|పంట|కోత|మార్కెట్|సబ్సిడీ|రుణ|బీమా|పశువ|పాల|కోడి)/u,
-   /(खेती|किसान|फसल|बीज|मिट्टी|खाद|पानी|सिंचाई|कीट|रोग|फंगस|कटाई|मंडी|सब्सिडी|ऋण|बीमा|दूध|पशु|मुर्गी)/u,
+    /\b(agriculture|agricultural|farming|farmer|farm|crop|crops|seed|seeds|soil|fertilizer|fertiliser|nutrient|irrigation|watering|pest|pests|disease|diseases|harvest|storage|market|mandi|subsidy|loan|insurance|livestock|dairy|poultry|paddy|rice|tomato|chilli|chili|cotton|maize|sugarcane|banana|onion|wheat|weather|forecast|rain|rainfall|temperature|heat|wind|storm)\b/u,
+    /(వ్యవసాయ|రైతు|పంట|విత్తన|నేల|మట్టి|ఎరువు|నీరు|పురుగు|నుపురుగు|తెగులు|రోగ|పంట|కోత|మార్కెట్|సబ్సిడీ|రుణ|బీమా|పశువ|పాల|కోడి|వాతావరణ|వర్షం|ఎండ|గాలి|చలి)/u,
+    /(खेती|किसान|फसल|बीज|मिट्टी|खाद|पानी|सिंचाई|कीट|रोग|फंगस|कटाई|मंडी|सब्सिडी|ऋण|बीमा|दूध|पशु|मुर्गी|मौसम|बारिश|गर्मी|हवा|ठंड)/u,
  ];
  if (agriculturePatterns.some((pattern) => pattern.test(text))) return true;
 
@@ -351,12 +342,13 @@ export async function askFarmingAssistant(params: {
   recentChat: ChatMessageRecord[];
   imageBase64?: string;
   mimeType?: string;
+  weather?: WeatherSnapshot;
 }): Promise<string> {
   if (!isAgricultureRelatedQuestion(params.question)) {
     return getAgricultureRefusal(params.language);
   }
   const localAnswer = getLocalAgricultureAnswer(params.question, params.language);
-  if (localAnswer) return localAnswer;
+  if (localAnswer && !params.weather) return localAnswer;
   const ai = getGeminiClient();
   const answerLanguage = params.language;
   const langPrompt = getLanguageInstruction(answerLanguage);
@@ -391,6 +383,10 @@ FARMER DETAILS:
 Farmer Name: ${params.farmerName}
 Farmer Location: ${params.farmerLocation}
 Farmer Crops: ${cropsSummary}
+${params.weather ? `
+CURRENT VERIFIED LOCAL WEATHER (fetched ${params.weather.fetchedAt}, location ${params.weather.location}; use only these values and do not invent details):
+Temperature ${params.weather.tempC}°C, feels like ${params.weather.feelsLikeC}°C, humidity ${params.weather.humidityPercent}%, wind ${params.weather.windKmh} km/h, today's rain chance ${params.weather.rainChancePercent}%, advice: ${params.weather.todayAdvice}. Next forecast: ${params.weather.dailyForecast.slice(0, 3).map((day) => `${day.date}: ${day.minTempC}-${day.maxTempC}°C, rain ${day.rainChancePercent}%`).join('; ')}. Active farming risks: ${params.weather.risks.map((risk) => risk.message).join('; ') || 'none reported'}.
+Use this weather when it materially affects the farmer's question and answer weather questions from these facts.` : ''}
 
 LANGUAGE RULES:
 - Telugu is the default and primary communication language.
@@ -1126,7 +1122,9 @@ export async function generateSpeechAudio(
 
   const rawMimeType =
     audioPart.inlineData?.mimeType || 'audio/wav';
-  if (/^audio\/l16\b/i.test(rawMimeType)) {
+  // Gemini TTS commonly returns raw signed PCM (`audio/pcm;rate=24000`). Browsers
+  // cannot decode that with decodeAudioData, so wrap both PCM MIME variants as WAV.
+  if (/^audio\/(?:l16|pcm)\b/i.test(rawMimeType)) {
     const pcm = Buffer.from(audioData, 'base64');
     const rateMatch = /(?:^|;)rate=(\d+)/i.exec(rawMimeType);
     const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;

@@ -1,4 +1,4 @@
-import 'dotenv/config';
+﻿import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
@@ -196,8 +196,6 @@ async function startServer() {
   });
 
   liveSockets.on('connection', async (ws) => {
-    let voiceTurnText = '';
-    let blockedVoiceTurn = false;
     console.log('Live: client connected, connecting to Gemini...');
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
@@ -330,45 +328,41 @@ async function startServer() {
           },
           onmessage: (message: LiveServerMessage) => {
             if (!isCurrent()) return;
+
             const resumption = message.sessionResumptionUpdate;
             if (resumption?.resumable && resumption.newHandle) {
               resumeHandle = resumption.newHandle;
             }
+
             if (message.goAway) {
               console.log('Gemini Live: goAway received, time left', message.goAway.timeLeft);
               void reconnect('server goAway');
               return;
             }
+
             if (ws.readyState !== WebSocket.OPEN) return;
-            // A working turn means the connection is healthy again.
             if (message.serverContent) failedReconnects = 0;
 
             const serverContent = message.serverContent;
+
             if (serverContent?.interrupted) {
               ws.send(JSON.stringify({ type: 'barge_in' }));
             }
 
-            // Send transcription pieces unchanged: their leading spaces separate the words.
             const inputText = serverContent?.inputTranscription?.text;
             if (inputText?.trim()) {
-              voiceTurnText = `${voiceTurnText}${inputText}`.trim();
-              if (voiceTurnText.length >= 5 && !isAgricultureRelatedQuestion(voiceTurnText)) {
-                blockedVoiceTurn = true;
-              }
               ws.send(JSON.stringify({ type: 'input_text', text: inputText }));
             }
 
             const outputText = serverContent?.outputTranscription?.text;
-            if (blockedVoiceTurn) {
-              // Suppress Gemini's unrelated answer for the voice turn.
-            } else if (outputText?.trim()) {
+            if (outputText?.trim()) {
               ws.send(JSON.stringify({ type: 'output_text', text: outputText }));
             }
 
             for (const part of serverContent?.modelTurn?.parts || []) {
-              if (blockedVoiceTurn) continue;
               const inlineData = part.inlineData;
               if (inlineData?.data) {
+                console.log('Kisan: audio received from Gemini');
                 ws.send(JSON.stringify({
                   type: 'audio',
                   audioBase64: inlineData.data,
@@ -381,21 +375,17 @@ async function startServer() {
             if (functionCalls?.length) {
               ws.send(JSON.stringify({
                 type: 'tool_call',
-                calls: functionCalls.map((call) => ({ id: call.id, name: call.name, args: call.args || {} })),
+                calls: functionCalls.map((call) => ({
+                  id: call.id,
+                  name: call.name,
+                  args: call.args || {},
+                })),
               }));
             }
 
             if (serverContent?.turnComplete) {
-              if (blockedVoiceTurn) {
-                const language = detectFarmerQuestionLanguage(voiceTurnText);
-                ws.send(JSON.stringify({
-                  type: 'output_text',
-                  text: getAgricultureRefusal(language),
-                }));
-              }
+              console.log('Kisan: response completed');
               ws.send(JSON.stringify({ type: 'turn_complete' }));
-              voiceTurnText = '';
-              blockedVoiceTurn = false;
             }
           },
           onerror: (event) => {

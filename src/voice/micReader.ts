@@ -1,16 +1,12 @@
+
 /**
- * Reads raw microphone samples from a MediaStream.
- *
- * Browsers keep an AudioContext suspended until the page has been clicked or tapped once,
- * so a ScriptProcessor-based reader hears nothing on a fresh page load. Chrome and Edge
- * offer MediaStreamTrackProcessor, which reads the microphone track directly and is not
- * blocked that way: "Kisan" is then heard without any click. Other browsers fall back to
- * the AudioContext reader (which needs that first tap).
+ * Reliable microphone reader for Kisan voice assistant.
+ * Uses MediaStreamTrackProcessor when available.
+ * Automatically falls back to AudioContext if it fails.
  */
 
 export interface MicReader {
   stop: () => void;
-  /** The fallback AudioContext, if used (so a tap can resume it). */
   context: AudioContext | null;
 }
 
@@ -19,78 +15,165 @@ type FrameHandler = (samples: Float32Array, sampleRate: number) => void;
 interface AudioDataLike {
   numberOfFrames: number;
   sampleRate: number;
-  copyTo: (destination: Float32Array, options: { planeIndex: number; format: string }) => void;
+  copyTo: (
+    destination: Float32Array,
+    options: { planeIndex: number; format: string }
+  ) => void;
   close: () => void;
 }
 
-type TrackProcessorCtor = new (init: { track: MediaStreamTrack }) => {
+type TrackProcessorCtor = new (init: {
+  track: MediaStreamTrack;
+}) => {
   readable: ReadableStream<AudioDataLike>;
 };
 
-/** Calls onFrame with mono float samples, about `frameSize` samples at a time. */
-export function startMicReader(stream: MediaStream, frameSize: number, onFrame: FrameHandler): MicReader {
+export function startMicReader(
+  stream: MediaStream,
+  frameSize: number,
+  onFrame: FrameHandler
+): MicReader {
   const track = stream.getAudioTracks()[0];
-  const Processor = (window as unknown as { MediaStreamTrackProcessor?: TrackProcessorCtor }).MediaStreamTrackProcessor;
 
-  if (track && Processor) {
-    let stopped = false;
-    const reader = new Processor({ track }).readable.getReader();
-    let pending: Float32Array[] = [];
-    let pendingLength = 0;
-    const pump = async () => {
-      try {
-        while (!stopped) {
-          const { value, done } = await reader.read();
-          if (done || !value) break;
-          try {
-            const samples = new Float32Array(value.numberOfFrames);
-            value.copyTo(samples, { planeIndex: 0, format: 'f32-planar' });
-            pending.push(samples);
-            pendingLength += samples.length;
-            if (pendingLength >= frameSize) {
-              const frame = new Float32Array(pendingLength);
-              let offset = 0;
-              for (const part of pending) {
-                frame.set(part, offset);
-                offset += part.length;
-              }
-              pending = [];
-              pendingLength = 0;
-              if (!stopped) onFrame(frame, value.sampleRate);
-            }
-          } finally {
-            value.close();
-          }
-        }
-      } catch {
-        // The track ended or the reader was cancelled.
-      }
-    };
-    void pump();
-    return {
-      context: null,
-      stop: () => {
-        stopped = true;
-        void reader.cancel().catch(() => undefined);
-      },
-    };
-  }
+  let stopped = false;
+  let fallbackStarted = false;
+  let context: AudioContext | null = null;
+  let source: MediaStreamAudioSourceNode | null = null;
+  let processor: ScriptProcessorNode | null = null;
+  let reader: ReadableStreamDefaultReader<AudioDataLike> | null = null;
 
-  // Fallback: AudioContext + ScriptProcessor (works after the first tap on the page).
-  const context = new AudioContext();
-  if (context.state === 'suspended') void context.resume().catch(() => undefined);
-  const source = context.createMediaStreamSource(stream);
-  const processor = context.createScriptProcessor(frameSize >= 4096 ? 4096 : 2048, 1, 1);
-  processor.onaudioprocess = (event) => onFrame(event.inputBuffer.getChannelData(0), context.sampleRate);
-  source.connect(processor);
-  processor.connect(context.destination);
-  return {
-    context,
+  const result: MicReader = {
+    context: null,
     stop: () => {
-      processor.onaudioprocess = null;
-      processor.disconnect();
-      source.disconnect();
-      void context.close().catch(() => undefined);
+      if (stopped) return;
+      stopped = true;
+
+      if (reader) {
+        void reader.cancel().catch(() => undefined);
+        reader = null;
+      }
+
+      if (processor) {
+        processor.onaudioprocess = null;
+        processor.disconnect();
+        processor = null;
+      }
+
+      if (source) {
+        source.disconnect();
+        source = null;
+      }
+
+      if (context) {
+        void context.close().catch(() => undefined);
+        context = null;
+        result.context = null;
+      }
     },
   };
+
+  const startFallback = () => {
+    if (stopped || fallbackStarted || !stream.active) return;
+
+    fallbackStarted = true;
+
+    try {
+      context = new AudioContext();
+      result.context = context;
+
+      if (context.state === 'suspended') {
+        void context.resume().catch((error) => {
+          console.warn('[Kisan Mic] AudioContext resume failed:', error);
+        });
+      }
+
+      source = context.createMediaStreamSource(stream);
+      processor = context.createScriptProcessor(
+        Math.max(256, Math.min(frameSize, 4096)),
+        1,
+        1
+      );
+
+      processor.onaudioprocess = (event) => {
+        if (stopped) return;
+        try {
+          const input = event.inputBuffer.getChannelData(0);
+          onFrame(new Float32Array(input), context!.sampleRate);
+        } catch (error) {
+          console.error('[Kisan Mic] Frame processing failed:', error);
+        }
+      };
+
+      source.connect(processor);
+      processor.connect(context.destination);
+
+      console.log('[Kisan Mic] AudioContext microphone reader started');
+    } catch (error) {
+      console.error('[Kisan Mic] AudioContext fallback failed:', error);
+    }
+  };
+
+  const Processor = (
+    window as unknown as {
+      MediaStreamTrackProcessor?: TrackProcessorCtor;
+    }
+  ).MediaStreamTrackProcessor;
+
+  if (track && Processor) {
+    try {
+      const trackProcessor = new Processor({ track });
+      reader = trackProcessor.readable.getReader();
+
+      console.log('[Kisan Mic] TrackProcessor microphone reader started');
+
+      const pump = async () => {
+        try {
+          while (!stopped && reader) {
+            const { value, done } = await reader.read();
+
+            if (done || !value) {
+              if (!stopped) startFallback();
+              break;
+            }
+
+            try {
+              const samples = new Float32Array(value.numberOfFrames);
+
+              value.copyTo(samples, {
+                planeIndex: 0,
+                format: 'f32-planar',
+              });
+
+              if (!stopped) {
+                onFrame(samples, value.sampleRate);
+              }
+            } finally {
+              value.close();
+            }
+          }
+        } catch (error) {
+          if (!stopped) {
+            console.error(
+              '[Kisan Mic] TrackProcessor failed; switching to fallback:',
+              error
+            );
+            startFallback();
+          }
+        }
+      };
+
+      void pump();
+    } catch (error) {
+      console.error(
+        '[Kisan Mic] TrackProcessor initialization failed:',
+        error
+      );
+      startFallback();
+    }
+  } else {
+    console.log('[Kisan Mic] Using AudioContext fallback');
+    startFallback();
+  }
+
+  return result;
 }
