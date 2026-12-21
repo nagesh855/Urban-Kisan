@@ -152,7 +152,7 @@ export function CropDetailPage() {
     return (
       <div>
         <BackButton fallback="/crops" />
-        <div className="bg-white rounded-3xl border border-emerald-950/10 p-8 text-center text-lg font-medium text-[#436050]">
+        <div className="bg-white rounded-3xl border border-emerald-950/10 p-8 text-center text-lg font-medium text-[#6b5444]">
           {t('loadingData')}
         </div>
       </div>
@@ -164,7 +164,7 @@ export function CropDetailPage() {
       <div>
         <BackButton fallback="/crops" />
         <div className="bg-white rounded-3xl border border-emerald-950/10 p-8 text-center space-y-4">
-          <p className="text-lg font-medium text-[#132a1e]">{error}</p>
+          <p className="text-lg font-medium text-[#2b1d14]">{error}</p>
           <button
             type="button"
             onClick={() => void loadCropDetail()}
@@ -254,16 +254,16 @@ export function CropDetailPage() {
                 {crop.daysToHarvest} {t('cropDaysShort')}
               </span>
             </p>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#132a1e] mt-0.5">
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#2b1d14] mt-0.5">
               {displayName}
             </h1>
-            <p className="text-sm text-[#436050] mt-1">{pickText(crop.sowingMonths)}</p>
+            <p className="text-sm text-[#6b5444] mt-1">{pickText(crop.sowingMonths)}</p>
           </div>
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
           <div className="flex items-center gap-2">
-            <label htmlFor="detail-sow-date" className="text-xs font-bold text-[#436050]">
+            <label htmlFor="detail-sow-date" className="text-xs font-bold text-[#6b5444]">
               {t('cropSowingDateLabel')}
             </label>
             <input
@@ -271,7 +271,7 @@ export function CropDetailPage() {
               type="date"
               value={sowingDate}
               onChange={(e) => setSowingDate(e.target.value)}
-              className="min-h-[44px] px-3 py-1.5 rounded-xl border border-emerald-950/15 bg-[#f6f9f6] text-sm font-semibold tabular-nums text-[#132a1e]"
+              className="min-h-[44px] px-3 py-1.5 rounded-xl border border-emerald-950/15 bg-[#faf6f0] text-sm font-semibold tabular-nums text-[#2b1d14]"
             />
           </div>
 
@@ -299,7 +299,7 @@ export function CropDetailPage() {
       {addedMessage && (
         <div
           role="status"
-          className="p-4 rounded-2xl bg-[#edf3ed] border border-green-700/20 text-green-900 text-base font-semibold flex flex-wrap items-center justify-between gap-3"
+          className="p-4 rounded-2xl bg-[#f3ece3] border border-green-700/20 text-green-900 text-base font-semibold flex flex-wrap items-center justify-between gap-3"
         >
           <span className="inline-flex items-center gap-2">
             <CheckCircle2 className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
@@ -319,17 +319,17 @@ export function CropDetailPage() {
       <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h2 className="text-xl sm:text-2xl font-bold text-[#132a1e]">
+            <h2 className="text-xl sm:text-2xl font-bold text-[#2b1d14]">
               {t('spacePlanTitle')}
             </h2>
-            <p className="text-sm sm:text-base text-[#436050] mt-1">{t('spacePlanSubtitle')}</p>
+            <p className="text-sm sm:text-base text-[#6b5444] mt-1">{t('spacePlanSubtitle')}</p>
           </div>
 
           {plan && (
             <button
               type="button"
               onClick={handleToggleSpeak}
-              className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-[#edf3ed] hover:bg-[#dce9dc] text-green-900 font-bold text-base inline-flex items-center gap-2 self-start sm:self-auto whitespace-nowrap"
+              className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-[#f3ece3] hover:bg-[#e8dccb] text-green-900 font-bold text-base inline-flex items-center gap-2 self-start sm:self-auto whitespace-nowrap"
             >
               {isSpeaking ? (
                 <>
@@ -359,7 +359,7 @@ export function CropDetailPage() {
                 className={`min-h-[56px] px-4 py-3 rounded-2xl font-bold text-base inline-flex items-center justify-center gap-2.5 transition-all ${
                   active
                     ? 'bg-green-700 text-white'
-                    : 'bg-[#f6f9f6] hover:bg-[#edf3ed] border border-emerald-950/10 text-[#132a1e]'
+                    : 'bg-[#faf6f0] hover:bg-[#f3ece3] border border-emerald-950/10 text-[#2b1d14]'
                 }`}
               >
                 <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
@@ -370,7 +370,7 @@ export function CropDetailPage() {
         </div>
 
         {planLoading && (
-          <div className="p-5 rounded-2xl bg-[#f6f9f6] text-base font-semibold text-green-800">
+          <div className="p-5 rounded-2xl bg-[#faf6f0] text-base font-semibold text-green-800">
             {t('spaceGenerating')}
           </div>
         )}
@@ -387,46 +387,46 @@ export function CropDetailPage() {
         {plan && !planLoading && (
           <div className="space-y-4 pt-1">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              <div className="p-4 rounded-2xl bg-[#f6f9f6]">
-                <div className="text-xs font-bold text-[#436050]">{t('spaceContainerSize')}</div>
-                <div className="text-base font-semibold text-[#132a1e] mt-1">
+              <div className="p-4 rounded-2xl bg-[#faf6f0]">
+                <div className="text-xs font-bold text-[#6b5444]">{t('spaceContainerSize')}</div>
+                <div className="text-base font-semibold text-[#2b1d14] mt-1">
                   {plan.containerSize}
                 </div>
               </div>
-              <div className="p-4 rounded-2xl bg-[#f6f9f6]">
-                <div className="text-xs font-bold text-[#436050]">{t('spaceSoilMix')}</div>
-                <div className="text-base font-semibold text-[#132a1e] mt-1">{plan.soilMix}</div>
+              <div className="p-4 rounded-2xl bg-[#faf6f0]">
+                <div className="text-xs font-bold text-[#6b5444]">{t('spaceSoilMix')}</div>
+                <div className="text-base font-semibold text-[#2b1d14] mt-1">{plan.soilMix}</div>
               </div>
-              <div className="p-4 rounded-2xl bg-[#f6f9f6]">
-                <div className="text-xs font-bold text-[#436050]">{t('spaceWatering')}</div>
-                <div className="text-base font-semibold text-[#132a1e] mt-1">{plan.watering}</div>
+              <div className="p-4 rounded-2xl bg-[#faf6f0]">
+                <div className="text-xs font-bold text-[#6b5444]">{t('spaceWatering')}</div>
+                <div className="text-base font-semibold text-[#2b1d14] mt-1">{plan.watering}</div>
               </div>
-              <div className="p-4 rounded-2xl bg-[#f6f9f6]">
-                <div className="text-xs font-bold text-[#436050]">{t('spaceFertilizer')}</div>
-                <div className="text-base font-semibold text-[#132a1e] mt-1">
+              <div className="p-4 rounded-2xl bg-[#faf6f0]">
+                <div className="text-xs font-bold text-[#6b5444]">{t('spaceFertilizer')}</div>
+                <div className="text-base font-semibold text-[#2b1d14] mt-1">
                   {plan.fertilizer}
                 </div>
               </div>
-              <div className="p-4 rounded-2xl bg-[#edf3ed] sm:col-span-2 lg:col-span-2">
+              <div className="p-4 rounded-2xl bg-[#f3ece3] sm:col-span-2 lg:col-span-2">
                 <div className="text-xs font-bold text-green-800">
                   {t('spaceExpectedHarvest')}
                 </div>
-                <div className="text-lg font-bold text-[#132a1e] mt-1">
+                <div className="text-lg font-bold text-[#2b1d14] mt-1">
                   {plan.expectedHarvestDate}
                 </div>
               </div>
             </div>
 
             {plan.steps.length > 0 && (
-              <div className="p-4 sm:p-5 rounded-2xl bg-[#f6f9f6] space-y-2.5">
-                <h3 className="text-base font-bold text-[#132a1e]">
+              <div className="p-4 sm:p-5 rounded-2xl bg-[#faf6f0] space-y-2.5">
+                <h3 className="text-base font-bold text-[#2b1d14]">
                   {t('spaceStepsHeading')}
                 </h3>
                 <ol className="space-y-2">
                   {plan.steps.map((step, idx) => (
                     <li
                       key={`${idx}-${step.slice(0, 12)}`}
-                      className="flex items-start gap-3 text-base text-[#284736]"
+                      className="flex items-start gap-3 text-base text-[#4a3426]"
                     >
                       <span className="w-7 h-7 rounded-full bg-green-700 text-white text-sm font-bold tabular-nums flex items-center justify-center shrink-0 mt-0.5">
                         {idx + 1}
@@ -450,12 +450,12 @@ export function CropDetailPage() {
               key={sec.title}
               className="bg-white rounded-3xl border border-emerald-950/10 p-5 flex items-start gap-3.5"
             >
-              <div className="w-11 h-11 rounded-2xl bg-[#edf3ed] text-green-700 flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-2xl bg-[#f3ece3] text-green-700 flex items-center justify-center shrink-0">
                 <Icon className="w-5 h-5" aria-hidden="true" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-[#132a1e]">{sec.title}</h2>
-                <p className="text-base text-[#284736] mt-1 leading-relaxed">{sec.body}</p>
+                <h2 className="text-base font-bold text-[#2b1d14]">{sec.title}</h2>
+                <p className="text-base text-[#4a3426] mt-1 leading-relaxed">{sec.body}</p>
               </div>
             </section>
           );

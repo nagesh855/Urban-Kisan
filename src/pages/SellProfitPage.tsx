@@ -71,13 +71,13 @@ function ProfitBarChart({
     {
       label: incomeLabel,
       value: expectedIncome,
-      color: '#15803d',
+      color: '#7f5636',
       x: 204,
     },
     {
       label: profitLabel,
       value: netProfit,
-      color: netProfit >= 0 ? '#166534' : '#b45309',
+      color: netProfit >= 0 ? '#42772e' : '#b45309',
       x: 340,
     },
   ];
@@ -96,7 +96,7 @@ function ProfitBarChart({
           y1={zeroY}
           x2={width - padRight}
           y2={zeroY}
-          stroke="#cbd9cd"
+          stroke="#d9c9b3"
           strokeWidth="1.5"
         />
 
@@ -124,7 +124,7 @@ function ProfitBarChart({
                 textAnchor="middle"
                 fontSize="12"
                 fontWeight="700"
-                fill="#132a1e"
+                fill="#2b1d14"
               >
                 {bar.value < 0 ? `-₹${Math.abs(bar.value).toLocaleString('en-IN')}` : `₹${bar.value.toLocaleString('en-IN')}`}
               </text>
@@ -134,7 +134,7 @@ function ProfitBarChart({
                 textAnchor="middle"
                 fontSize="12"
                 fontWeight="600"
-                fill="#436050"
+                fill="#6b5444"
               >
                 {bar.label}
               </text>
@@ -395,16 +395,16 @@ export function SellProfitPage() {
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
           <BackButton />
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#132a1e]">
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#2b1d14]">
             {t('sellProfitPageTitle')}
           </h1>
-          <p className="text-base text-[#436050] mt-1">{t('sellProfitPageSubtitle')}</p>
+          <p className="text-base text-[#6b5444] mt-1">{t('sellProfitPageSubtitle')}</p>
         </div>
 
         <button
           type="button"
           onClick={() => routerNavigate('/prices')}
-          className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#edf3ed] hover:bg-[#dce9dc] text-green-900 text-sm sm:text-base font-bold inline-flex items-center gap-2 self-start sm:self-auto whitespace-nowrap"
+          className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#f3ece3] hover:bg-[#e8dccb] text-green-900 text-sm sm:text-base font-bold inline-flex items-center gap-2 self-start sm:self-auto whitespace-nowrap"
         >
           <IndianRupee className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{t('sellCheckMandiBtn')}</span>
@@ -417,7 +417,7 @@ export function SellProfitPage() {
         <section className="lg:col-span-6 bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 space-y-5">
           {marketRates.length > 0 && (
             <div>
-              <span className="block text-sm font-bold text-[#436050] mb-2">
+              <span className="block text-sm font-bold text-[#6b5444] mb-2">
                 {t('pricesSelectCrop')}
               </span>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -434,13 +434,13 @@ export function SellProfitPage() {
                       className={`min-h-[44px] px-3 py-2 rounded-2xl text-sm font-bold border text-left transition-colors ${
                         active
                           ? 'bg-green-700 text-white border-green-700'
-                          : 'bg-[#f6f9f6] text-[#132a1e] border-emerald-950/12 hover:bg-[#edf3ed]'
+                          : 'bg-[#faf6f0] text-[#2b1d14] border-emerald-950/12 hover:bg-[#f3ece3]'
                       }`}
                     >
                       <div className="truncate">{label}</div>
                       <div
                         className={`text-xs tabular-nums ${
-                          active ? 'text-emerald-100' : 'text-[#436050]'
+                          active ? 'text-emerald-100' : 'text-[#6b5444]'
                         }`}
                       >
                         ₹{item.pricePerKg} {t('perKg')}
@@ -456,7 +456,7 @@ export function SellProfitPage() {
             <div className="sm:col-span-1">
               <label
                 htmlFor="sell-crop-name"
-                className="block text-sm font-bold text-[#132a1e] mb-1.5"
+                className="block text-sm font-bold text-[#2b1d14] mb-1.5"
               >
                 {t('sellCropLabel')}
               </label>
@@ -468,14 +468,14 @@ export function SellProfitPage() {
                   setSelectedCropId('');
                   setCropName(e.target.value);
                 }}
-                className="w-full min-h-[48px] px-3.5 py-2.5 text-base bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                className="w-full min-h-[48px] px-3.5 py-2.5 text-base bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] focus:outline-2 focus:outline-green-700"
               />
             </div>
 
             <div>
               <label
                 htmlFor="sell-quantity"
-                className="block text-sm font-bold text-[#132a1e] mb-1.5"
+                className="block text-sm font-bold text-[#2b1d14] mb-1.5"
               >
                 {t('sellQuantityLabel')}
               </label>
@@ -486,14 +486,14 @@ export function SellProfitPage() {
                 step="0.5"
                 value={quantityKg}
                 onChange={(e) => setQuantityKg(e.target.value)}
-                className="w-full min-h-[48px] px-3.5 py-2.5 text-base tabular-nums bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                className="w-full min-h-[48px] px-3.5 py-2.5 text-base tabular-nums bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] focus:outline-2 focus:outline-green-700"
               />
             </div>
 
             <div>
               <label
                 htmlFor="sell-price"
-                className="block text-sm font-bold text-[#132a1e] mb-1.5"
+                className="block text-sm font-bold text-[#2b1d14] mb-1.5"
               >
                 {t('sellPricePerKgLabel')}
               </label>
@@ -504,14 +504,14 @@ export function SellProfitPage() {
                 step="1"
                 value={pricePerKg}
                 onChange={(e) => setPricePerKg(e.target.value)}
-                className="w-full min-h-[48px] px-3.5 py-2.5 text-base tabular-nums bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                className="w-full min-h-[48px] px-3.5 py-2.5 text-base tabular-nums bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] focus:outline-2 focus:outline-green-700"
               />
             </div>
           </div>
 
           {/* 5 Cost Fields */}
           <div className="pt-2 border-t border-emerald-950/10">
-            <h2 className="text-base font-bold text-[#132a1e] mb-3">
+            <h2 className="text-base font-bold text-[#2b1d14] mb-3">
               {t('sellCostsHeading')}
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
@@ -527,7 +527,7 @@ export function SellProfitPage() {
                 <div key={item.key}>
                   <label
                     htmlFor={`cost-${item.key}`}
-                    className="block text-xs font-bold text-[#436050] mb-1"
+                    className="block text-xs font-bold text-[#6b5444] mb-1"
                   >
                     {item.label}
                   </label>
@@ -537,7 +537,7 @@ export function SellProfitPage() {
                     min="0"
                     value={costs[item.key]}
                     onChange={(e) => handleCostChange(item.key, e.target.value)}
-                    className="w-full min-h-[44px] px-3 py-2 text-base tabular-nums bg-[#f6f9f6] border border-emerald-950/15 rounded-xl text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                    className="w-full min-h-[44px] px-3 py-2 text-base tabular-nums bg-[#faf6f0] border border-emerald-950/15 rounded-xl text-[#2b1d14] focus:outline-2 focus:outline-green-700"
                   />
                 </div>
               ))}
@@ -556,7 +556,7 @@ export function SellProfitPage() {
           {statusMsg && (
             <div
               role="status"
-              className="p-4 rounded-2xl bg-[#edf3ed] border border-green-700/20 text-green-900 text-base font-semibold flex items-center gap-2"
+              className="p-4 rounded-2xl bg-[#f3ece3] border border-green-700/20 text-green-900 text-base font-semibold flex items-center gap-2"
             >
               <CheckCircle2 className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
               <span>{statusMsg}</span>
@@ -587,7 +587,7 @@ export function SellProfitPage() {
               type="button"
               onClick={() => void handleSaveCalculation()}
               disabled={savingCalc}
-              className="min-h-[54px] px-5 py-3 rounded-2xl bg-[#edf3ed] hover:bg-[#dce9dc] disabled:opacity-60 text-green-900 text-base font-bold flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              className="min-h-[54px] px-5 py-3 rounded-2xl bg-[#f3ece3] hover:bg-[#e8dccb] disabled:opacity-60 text-green-900 text-base font-bold flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
             >
               <Save className="w-5 h-5 shrink-0" aria-hidden="true" />
               <span>{t('sellSaveCalcBtn')}</span>
@@ -598,16 +598,16 @@ export function SellProfitPage() {
         {/* Right: Financial Summary & Bar Chart */}
         <section className="lg:col-span-6 bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <div className="p-4 rounded-2xl bg-[#f6f9f6] border border-emerald-950/10">
-              <div className="text-xs font-bold text-[#436050]">{t('sellTotalCost')}</div>
+            <div className="p-4 rounded-2xl bg-[#faf6f0] border border-emerald-950/10">
+              <div className="text-xs font-bold text-[#6b5444]">{t('sellTotalCost')}</div>
               <div className="text-2xl font-bold tabular-nums text-amber-800 mt-1">
                 ₹{totalCost.toLocaleString('en-IN')}
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#f6f9f6] border border-emerald-950/10">
-              <div className="text-xs font-bold text-[#436050]">{t('sellExpectedIncome')}</div>
-              <div className="text-2xl font-bold tabular-nums text-[#132a1e] mt-1">
+            <div className="p-4 rounded-2xl bg-[#faf6f0] border border-emerald-950/10">
+              <div className="text-xs font-bold text-[#6b5444]">{t('sellExpectedIncome')}</div>
+              <div className="text-2xl font-bold tabular-nums text-[#2b1d14] mt-1">
                 ₹{expectedIncome.toLocaleString('en-IN')}
               </div>
             </div>
@@ -615,7 +615,7 @@ export function SellProfitPage() {
             <div
               className={`p-4 rounded-2xl border ${
                 netProfit >= 0
-                  ? 'bg-[#edf3ed] border-green-700/25 text-green-900'
+                  ? 'bg-[#f3ece3] border-green-700/25 text-green-900'
                   : 'bg-amber-50 border-amber-300 text-amber-950'
               }`}
             >
@@ -638,7 +638,7 @@ export function SellProfitPage() {
           </div>
 
           <div className="pt-2 border-t border-emerald-950/10">
-            <h2 className="text-lg font-bold text-[#132a1e] mb-2">{t('sellChartTitle')}</h2>
+            <h2 className="text-lg font-bold text-[#2b1d14] mb-2">{t('sellChartTitle')}</h2>
             <ProfitBarChart
               totalCost={totalCost}
               expectedIncome={expectedIncome}
@@ -656,10 +656,10 @@ export function SellProfitPage() {
         <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-emerald-950/10">
             <div>
-              <h2 className="text-xl sm:text-2xl font-bold text-[#132a1e]">
+              <h2 className="text-xl sm:text-2xl font-bold text-[#2b1d14]">
                 {cropName} · {t('sellGetAdviceBtn')}
               </h2>
-              <p className="text-base text-[#284736] mt-1">{advice.summary}</p>
+              <p className="text-base text-[#4a3426] mt-1">{advice.summary}</p>
             </div>
 
             <button
@@ -668,7 +668,7 @@ export function SellProfitPage() {
               className={`min-h-[48px] px-5 py-2.5 rounded-2xl text-base font-bold inline-flex items-center gap-2 shrink-0 transition-colors ${
                 isSpeaking
                   ? 'bg-amber-700 hover:bg-amber-800 text-white'
-                  : 'bg-[#edf3ed] hover:bg-[#dce9dc] text-green-900'
+                  : 'bg-[#f3ece3] hover:bg-[#e8dccb] text-green-900'
               }`}
             >
               {isSpeaking ? (
@@ -689,7 +689,7 @@ export function SellProfitPage() {
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <Store className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
-              <h3 className="text-lg font-bold text-[#132a1e]">
+              <h3 className="text-lg font-bold text-[#2b1d14]">
                 {t('sellWhereToSellTitle')}
               </h3>
             </div>
@@ -697,10 +697,10 @@ export function SellProfitPage() {
               {advice.whereToSell.map((item, idx) => (
                 <div
                   key={`${item.channel}-${idx}`}
-                  className="p-4 rounded-2xl bg-[#f6f9f6] border border-emerald-950/10 space-y-1.5"
+                  className="p-4 rounded-2xl bg-[#faf6f0] border border-emerald-950/10 space-y-1.5"
                 >
-                  <div className="text-base font-bold text-[#132a1e]">{item.channel}</div>
-                  <p className="text-sm text-[#436050] leading-relaxed">{item.why}</p>
+                  <div className="text-base font-bold text-[#2b1d14]">{item.channel}</div>
+                  <p className="text-sm text-[#6b5444] leading-relaxed">{item.why}</p>
                   <p className="text-sm font-semibold text-green-800 pt-1">
                     {item.expectedPriceTip}
                   </p>
@@ -711,11 +711,11 @@ export function SellProfitPage() {
 
           {/* Better Price & Increase Profit */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div className="p-5 rounded-2xl bg-[#edf3ed]/70 border border-emerald-950/10 space-y-3">
-              <h3 className="text-lg font-bold text-[#132a1e]">
+            <div className="p-5 rounded-2xl bg-[#f3ece3]/70 border border-emerald-950/10 space-y-3">
+              <h3 className="text-lg font-bold text-[#2b1d14]">
                 {t('sellBetterPriceTitle')}
               </h3>
-              <ul className="space-y-2 text-base text-[#284736]">
+              <ul className="space-y-2 text-base text-[#4a3426]">
                 {advice.howToGetBetterPrice.map((tip, idx) => (
                   <li key={idx} className="flex items-start gap-2">
                     <CheckCircle2
@@ -728,11 +728,11 @@ export function SellProfitPage() {
               </ul>
             </div>
 
-            <div className="p-5 rounded-2xl bg-[#f6f9f6] border border-emerald-950/10 space-y-3">
-              <h3 className="text-lg font-bold text-[#132a1e]">
+            <div className="p-5 rounded-2xl bg-[#faf6f0] border border-emerald-950/10 space-y-3">
+              <h3 className="text-lg font-bold text-[#2b1d14]">
                 {t('sellIncreaseProfitTitle')}
               </h3>
-              <ul className="space-y-2 text-base text-[#284736]">
+              <ul className="space-y-2 text-base text-[#4a3426]">
                 {advice.howToIncreaseProfit.map((tip, idx) => (
                   <li key={idx} className="flex items-start gap-2">
                     <TrendingUp
@@ -752,11 +752,11 @@ export function SellProfitPage() {
       <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6">
         <div className="flex items-center gap-2 mb-4">
           <Clock className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
-          <h2 className="text-xl font-bold text-[#132a1e]">{t('sellHistoryTitle')}</h2>
+          <h2 className="text-xl font-bold text-[#2b1d14]">{t('sellHistoryTitle')}</h2>
         </div>
 
         {history.length === 0 ? (
-          <p className="text-base text-[#436050]">{t('sellHistoryEmpty')}</p>
+          <p className="text-base text-[#6b5444]">{t('sellHistoryEmpty')}</p>
         ) : (
           <div className="divide-y divide-emerald-950/10">
             {history.map((item) => (
@@ -764,14 +764,14 @@ export function SellProfitPage() {
                 key={item.id}
                 type="button"
                 onClick={() => handleLoadHistoryItem(item)}
-                className="w-full py-4 first:pt-2 last:pb-2 px-3 -mx-3 rounded-2xl hover:bg-[#f6f9f6] flex items-center justify-between gap-4 text-left transition-colors min-h-[64px]"
+                className="w-full py-4 first:pt-2 last:pb-2 px-3 -mx-3 rounded-2xl hover:bg-[#faf6f0] flex items-center justify-between gap-4 text-left transition-colors min-h-[64px]"
               >
                 <div className="min-w-0">
-                  <div className="text-lg font-bold text-[#132a1e] truncate">
+                  <div className="text-lg font-bold text-[#2b1d14] truncate">
                     {item.crop} ·{' '}
                     <span className="tabular-nums">{item.quantityKg} kg</span>
                   </div>
-                  <div className="text-sm text-[#436050] truncate">
+                  <div className="text-sm text-[#6b5444] truncate">
                     {formatDate(item.createdAt)} · {item.marketName} · ₹{item.pricePerKg}{' '}
                     {t('perKg')}
                   </div>
@@ -786,7 +786,7 @@ export function SellProfitPage() {
                       ? `-₹${Math.abs(item.netProfit).toLocaleString('en-IN')}`
                       : `+₹${item.netProfit.toLocaleString('en-IN')}`}
                   </div>
-                  <div className="text-xs font-semibold text-[#436050]">
+                  <div className="text-xs font-semibold text-[#6b5444]">
                     {item.advice ? t('sellGetAdviceBtn') : t('sellTotalCost') + `: ₹${item.totalCost}`}
                   </div>
                 </div>

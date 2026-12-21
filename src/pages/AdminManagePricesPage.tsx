@@ -244,14 +244,14 @@ export function AdminManagePricesPage() {
       <div>
         <BackButton fallback="/admin" />
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-[#edf3ed] text-green-700 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-[#f3ece3] text-green-700 flex items-center justify-center shrink-0">
             <IndianRupee className="w-6 h-6" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#132a1e]">
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#2b1d14]">
               {t('managePricesTitle')}
             </h1>
-            <p className="text-base text-[#436050]">{t('managePricesSubtitle')}</p>
+            <p className="text-base text-[#6b5444]">{t('managePricesSubtitle')}</p>
           </div>
         </div>
       </div>
@@ -268,7 +268,7 @@ export function AdminManagePricesPage() {
       {statusMessage && (
         <div
           role="status"
-          className="p-4 rounded-2xl bg-[#edf3ed] border border-green-700/20 text-green-900 text-base font-semibold flex items-center gap-2.5"
+          className="p-4 rounded-2xl bg-[#f3ece3] border border-green-700/20 text-green-900 text-base font-semibold flex items-center gap-2.5"
         >
           <CheckCircle2 className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
           <span>{statusMessage}</span>
@@ -278,7 +278,7 @@ export function AdminManagePricesPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Manual Add / Edit Form */}
         <section className="lg:col-span-7 bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 space-y-4">
-          <h2 className="text-xl font-bold text-[#132a1e]">
+          <h2 className="text-xl font-bold text-[#2b1d14]">
             {editingId ? t('managePricesEditHeading') : t('managePricesAddHeading')}
           </h2>
 
@@ -287,7 +287,7 @@ export function AdminManagePricesPage() {
               <div>
                 <label
                   htmlFor="price-crop"
-                  className="block text-sm font-bold text-[#132a1e] mb-1.5"
+                  className="block text-sm font-bold text-[#2b1d14] mb-1.5"
                 >
                   {t('managePricesCrop')}
                 </label>
@@ -299,7 +299,7 @@ export function AdminManagePricesPage() {
                   value={crop}
                   onChange={(e) => setCrop(e.target.value)}
                   placeholder="Tomato"
-                  className="w-full min-h-[48px] px-4 py-2.5 text-base bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                  className="w-full min-h-[48px] px-4 py-2.5 text-base bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] focus:outline-2 focus:outline-green-700"
                 />
                 <datalist id="common-vegetables-list">
                   {COMMON_VEG_SUGGESTIONS.map((veg) => (
@@ -311,7 +311,7 @@ export function AdminManagePricesPage() {
               <div>
                 <label
                   htmlFor="price-market"
-                  className="block text-sm font-bold text-[#132a1e] mb-1.5"
+                  className="block text-sm font-bold text-[#2b1d14] mb-1.5"
                 >
                   {t('managePricesMarket')}
                 </label>
@@ -322,7 +322,7 @@ export function AdminManagePricesPage() {
                   value={market}
                   onChange={(e) => setMarket(e.target.value)}
                   placeholder="Bowenpally Mandi"
-                  className="w-full min-h-[48px] px-4 py-2.5 text-base bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                  className="w-full min-h-[48px] px-4 py-2.5 text-base bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] focus:outline-2 focus:outline-green-700"
                 />
               </div>
             </div>
@@ -331,7 +331,7 @@ export function AdminManagePricesPage() {
               <div>
                 <label
                   htmlFor="price-min"
-                  className="block text-xs font-bold text-[#436050] mb-1.5"
+                  className="block text-xs font-bold text-[#6b5444] mb-1.5"
                 >
                   {t('managePricesMin')}
                 </label>
@@ -344,14 +344,14 @@ export function AdminManagePricesPage() {
                   value={minPrice}
                   onChange={(e) => setMinPrice(e.target.value)}
                   placeholder="32"
-                  className="w-full min-h-[48px] px-3.5 py-2.5 text-base tabular-nums bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                  className="w-full min-h-[48px] px-3.5 py-2.5 text-base tabular-nums bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] focus:outline-2 focus:outline-green-700"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="price-modal"
-                  className="block text-xs font-bold text-[#436050] mb-1.5"
+                  className="block text-xs font-bold text-[#6b5444] mb-1.5"
                 >
                   {t('managePricesModal')}
                 </label>
@@ -364,14 +364,14 @@ export function AdminManagePricesPage() {
                   value={modalPrice}
                   onChange={(e) => setModalPrice(e.target.value)}
                   placeholder="40"
-                  className="w-full min-h-[48px] px-3.5 py-2.5 text-base tabular-nums bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                  className="w-full min-h-[48px] px-3.5 py-2.5 text-base tabular-nums bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] focus:outline-2 focus:outline-green-700"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="price-max"
-                  className="block text-xs font-bold text-[#436050] mb-1.5"
+                  className="block text-xs font-bold text-[#6b5444] mb-1.5"
                 >
                   {t('managePricesMax')}
                 </label>
@@ -384,14 +384,14 @@ export function AdminManagePricesPage() {
                   value={maxPrice}
                   onChange={(e) => setMaxPrice(e.target.value)}
                   placeholder="48"
-                  className="w-full min-h-[48px] px-3.5 py-2.5 text-base tabular-nums bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                  className="w-full min-h-[48px] px-3.5 py-2.5 text-base tabular-nums bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] focus:outline-2 focus:outline-green-700"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="price-date"
-                  className="block text-xs font-bold text-[#436050] mb-1.5"
+                  className="block text-xs font-bold text-[#6b5444] mb-1.5"
                 >
                   {t('managePricesDate')}
                 </label>
@@ -401,7 +401,7 @@ export function AdminManagePricesPage() {
                   required
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="w-full min-h-[48px] px-3 py-2.5 text-sm sm:text-base tabular-nums bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                  className="w-full min-h-[48px] px-3 py-2.5 text-sm sm:text-base tabular-nums bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] focus:outline-2 focus:outline-green-700"
                 />
               </div>
             </div>
@@ -422,7 +422,7 @@ export function AdminManagePricesPage() {
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="min-h-[48px] px-5 py-3 rounded-2xl bg-[#edf3ed] hover:bg-[#dce9dc] text-[#132a1e] text-base font-bold transition-colors"
+                  className="min-h-[48px] px-5 py-3 rounded-2xl bg-[#f3ece3] hover:bg-[#e8dccb] text-[#2b1d14] text-base font-bold transition-colors"
                 >
                   {t('managePricesCancelEditBtn')}
                 </button>
@@ -434,14 +434,14 @@ export function AdminManagePricesPage() {
         {/* CSV Upload Card */}
         <section className="lg:col-span-5 bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 space-y-4">
           <div className="flex items-start gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-[#edf3ed] text-green-700 flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-[#f3ece3] text-green-700 flex items-center justify-center shrink-0">
               <FileSpreadsheet className="w-6 h-6" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-xl font-bold text-[#132a1e]">
+              <h2 className="text-xl font-bold text-[#2b1d14]">
                 {t('managePricesCsvHeading')}
               </h2>
-              <p className="text-sm text-[#436050] mt-1">{t('managePricesCsvHint')}</p>
+              <p className="text-sm text-[#6b5444] mt-1">{t('managePricesCsvHint')}</p>
             </div>
           </div>
 
@@ -468,7 +468,7 @@ export function AdminManagePricesPage() {
             <button
               type="button"
               onClick={handleDownloadSampleCsv}
-              className="min-h-[48px] px-5 py-3 rounded-2xl bg-[#edf3ed] hover:bg-[#dce9dc] text-green-900 text-base font-bold flex items-center justify-center gap-2 transition-colors"
+              className="min-h-[48px] px-5 py-3 rounded-2xl bg-[#f3ece3] hover:bg-[#e8dccb] text-green-900 text-base font-bold flex items-center justify-center gap-2 transition-colors"
             >
               <Download className="w-5 h-5 shrink-0" aria-hidden="true" />
               <span>{t('managePricesCsvSampleBtn')}</span>
@@ -480,13 +480,13 @@ export function AdminManagePricesPage() {
       {/* Saved Prices List */}
       <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <h2 className="text-xl font-bold text-[#132a1e]">
+          <h2 className="text-xl font-bold text-[#2b1d14]">
             {t('managePricesTotalEntries')} ({filteredPrices.length})
           </h2>
 
           <div className="relative w-full sm:w-80">
             <Search
-              className="w-4 h-4 text-[#436050] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-4 h-4 text-[#6b5444] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -494,18 +494,18 @@ export function AdminManagePricesPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('managePricesSearchPlaceholder')}
-              className="w-full min-h-[44px] pl-10 pr-4 py-2 text-sm sm:text-base bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] focus:outline-2 focus:outline-green-700"
+              className="w-full min-h-[44px] pl-10 pr-4 py-2 text-sm sm:text-base bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] focus:outline-2 focus:outline-green-700"
             />
           </div>
         </div>
 
         {loading ? (
-          <p className="text-base text-[#436050] py-4">{t('loadingData')}</p>
+          <p className="text-base text-[#6b5444] py-4">{t('loadingData')}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-emerald-950/10 text-sm font-bold text-[#436050]">
+                <tr className="border-b border-emerald-950/10 text-sm font-bold text-[#6b5444]">
                   <th className="py-3 pr-4">{t('managePricesCrop')}</th>
                   <th className="py-3 pr-4">{t('managePricesMarket')}</th>
                   <th className="py-3 pr-4 text-right">{t('pricesMinPrice')}</th>
@@ -517,26 +517,26 @@ export function AdminManagePricesPage() {
               </thead>
               <tbody className="divide-y divide-emerald-950/10 text-base">
                 {filteredPrices.map((entry) => (
-                  <tr key={entry.id} className="hover:bg-[#f6f9f6]">
-                    <td className="py-3.5 pr-4 font-bold text-[#132a1e]">
+                  <tr key={entry.id} className="hover:bg-[#faf6f0]">
+                    <td className="py-3.5 pr-4 font-bold text-[#2b1d14]">
                       <div>{entry.crop}</div>
                       {entry.isSampleData && (
-                        <div className="text-xs font-medium text-[#436050]">
+                        <div className="text-xs font-medium text-[#6b5444]">
                           {t('sampleDataLabel')}
                         </div>
                       )}
                     </td>
-                    <td className="py-3.5 pr-4 text-[#284736]">{entry.market}</td>
-                    <td className="py-3.5 pr-4 text-right tabular-nums text-[#436050]">
+                    <td className="py-3.5 pr-4 text-[#4a3426]">{entry.market}</td>
+                    <td className="py-3.5 pr-4 text-right tabular-nums text-[#6b5444]">
                       ₹{entry.minPricePerKg}
                     </td>
                     <td className="py-3.5 pr-4 text-right font-bold tabular-nums text-green-800">
                       ₹{entry.modalPricePerKg}
                     </td>
-                    <td className="py-3.5 pr-4 text-right tabular-nums text-[#436050]">
+                    <td className="py-3.5 pr-4 text-right tabular-nums text-[#6b5444]">
                       ₹{entry.maxPricePerKg}
                     </td>
-                    <td className="py-3.5 pr-4 tabular-nums text-sm text-[#284736]">
+                    <td className="py-3.5 pr-4 tabular-nums text-sm text-[#4a3426]">
                       {entry.date}
                     </td>
                     <td className="py-3.5 text-right whitespace-nowrap">
@@ -545,7 +545,7 @@ export function AdminManagePricesPage() {
                           type="button"
                           onClick={() => handleEditRow(entry)}
                           aria-label={`${t('managePricesEditBtn')} ${entry.crop}`}
-                          className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#edf3ed] hover:bg-[#dce9dc] text-green-900 text-sm font-bold inline-flex items-center gap-1"
+                          className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#f3ece3] hover:bg-[#e8dccb] text-green-900 text-sm font-bold inline-flex items-center gap-1"
                         >
                           <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>{t('managePricesEditBtn')}</span>

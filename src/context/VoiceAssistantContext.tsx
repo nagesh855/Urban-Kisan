@@ -29,6 +29,7 @@ import {
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { isNativeApp } from '../native/platform';
+import { speakable } from '../utils/speakable';
 import {
   ensureNativeSpeechPermission,
   nativeSpeak,
@@ -369,7 +370,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       return;
     }
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
+    const utterance = new SpeechSynthesisUtterance(speakable(text));
     utterance.lang = localeOf(language);
     utterance.rate = 0.95;
     utterance.onstart = () => setVoiceState('speaking');

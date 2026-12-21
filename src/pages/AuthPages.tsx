@@ -29,14 +29,14 @@ function PublicAuthLayout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
 
   return (
-    <div className="min-h-screen bg-[#f6f9f6] text-[#132a1e] flex flex-col">
+    <div className="min-h-screen bg-[#faf6f0] text-[#2b1d14] flex flex-col">
       <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-6">
         <header className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
           <Link
             to="/"
-            className="flex items-center gap-2 text-lg sm:text-xl font-bold tracking-tight text-[#132a1e] whitespace-nowrap shrink-0 min-h-[44px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
+            className="flex items-center gap-2 text-lg sm:text-xl font-bold tracking-tight text-[#2b1d14] whitespace-nowrap shrink-0 min-h-[44px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
           >
-            <Sprout className="w-6 h-6 text-green-700 shrink-0" aria-hidden="true" />
+            <Sprout className="w-6 h-6 text-leaf-700 shrink-0" aria-hidden="true" />
             <span>{t('brandName')}</span>
           </Link>
 
@@ -57,7 +57,7 @@ function PublicAuthLayout({ children }: { children: ReactNode }) {
                   className={`min-h-[36px] min-w-[36px] px-2.5 text-sm font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-green-700 ${
                     active
                       ? 'bg-green-700 text-white'
-                      : 'text-[#284736] hover:bg-[#edf3ed]'
+                      : 'text-[#4a3426] hover:bg-[#f3ece3]'
                   }`}
                 >
                   {opt.shortLabel}
@@ -82,7 +82,7 @@ function PublicAuthLayout({ children }: { children: ReactNode }) {
                   className={`min-h-[40px] px-3.5 py-2 rounded-xl text-sm font-bold inline-flex items-center whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700 ${
                     item.primary
                       ? 'bg-green-700 hover:bg-green-800 text-white'
-                      : 'border border-emerald-950/15 bg-white hover:bg-[#edf3ed] text-green-800'
+                      : 'border border-emerald-950/15 bg-white hover:bg-[#f3ece3] text-green-800'
                   } ${current ? 'ring-2 ring-green-700/40' : ''}`}
                 >
                   {item.label}
@@ -99,7 +99,7 @@ function PublicAuthLayout({ children }: { children: ReactNode }) {
 }
 
 const INPUT_CLASS =
-  'w-full min-h-[52px] pl-12 pr-4 py-3 text-base bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] placeholder:text-[#6b8577] focus:outline-2 focus:outline-green-700 disabled:opacity-70';
+  'w-full min-h-[52px] pl-12 pr-4 py-3 text-base bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] placeholder:text-[#8a7564] focus:outline-2 focus:outline-green-700 disabled:opacity-70';
 
 function cleanPhone(value: string): string {
   let digits = value.replace(/\D/g, '');
@@ -188,15 +188,15 @@ function OtpFields({
         </div>
       )}
       <div>
-        <label htmlFor={`${idPrefix}-phone`} className="block text-base font-semibold text-[#132a1e] mb-2">
+        <label htmlFor={`${idPrefix}-phone`} className="block text-base font-semibold text-[#2b1d14] mb-2">
           {t('labelPhone')}
         </label>
         <div className="relative">
           <Phone
-            className="w-5 h-5 text-[#436050] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-5 h-5 text-[#6b5444] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
-          <span className="absolute left-11 top-1/2 -translate-y-1/2 text-base font-semibold text-[#436050] pointer-events-none">
+          <span className="absolute left-11 top-1/2 -translate-y-1/2 text-base font-semibold text-[#6b5444] pointer-events-none">
             +91
           </span>
           <input
@@ -214,7 +214,7 @@ function OtpFields({
           />
         </div>
         {flow.otpSent && (
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm text-[#436050]">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm text-[#6b5444]">
             <span>
               {t('otpSentTo')} +91 {flow.phone}
             </span>
@@ -232,12 +232,12 @@ function OtpFields({
 
       {flow.otpSent && (
         <div>
-          <label htmlFor={`${idPrefix}-otp`} className="block text-base font-semibold text-[#132a1e] mb-2">
+          <label htmlFor={`${idPrefix}-otp`} className="block text-base font-semibold text-[#2b1d14] mb-2">
             {t('labelOtp')}
           </label>
           <div className="relative">
             <KeyRound
-              className="w-5 h-5 text-[#436050] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-5 h-5 text-[#6b5444] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -260,7 +260,7 @@ function OtpFields({
               type="button"
               onClick={() => void resend()}
               disabled={flow.cooldown > 0 || flow.sending || disabled}
-              className="min-h-[36px] text-sm font-bold text-green-800 hover:underline disabled:text-[#6b8577] disabled:no-underline"
+              className="min-h-[36px] text-sm font-bold text-green-800 hover:underline disabled:text-[#8a7564] disabled:no-underline"
             >
               {flow.cooldown > 0 ? `${t('resendIn')} ${flow.cooldown}s` : t('btnResendOtp')}
             </button>
@@ -328,7 +328,7 @@ export function FarmerLoginPage() {
       <BackButton fallback="/" />
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
         {/* Left Hero Visual */}
-        <section className="lg:col-span-6 rounded-3xl overflow-hidden bg-[#1e462e] text-white relative min-h-[220px] lg:min-h-[500px] flex flex-col justify-end">
+        <section className="lg:col-span-6 rounded-3xl overflow-hidden bg-[#4a3020] text-white relative min-h-[220px] lg:min-h-[500px] flex flex-col justify-end">
           <img
             src="/src/assets/images/hero_terrace_garden_1796722817948.jpg"
             alt="Sunlit Indian urban terrace vegetable garden"
@@ -337,7 +337,7 @@ export function FarmerLoginPage() {
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-[#0d2417]/90 via-[#0d2417]/50 to-transparent"
+            className="absolute inset-0 bg-gradient-to-t from-[#1f140d]/90 via-[#1f140d]/50 to-transparent"
           />
           <div className="relative z-10 p-6 sm:p-8 space-y-3">
             <h1 className="text-2xl sm:text-4xl font-bold leading-tight text-white">
@@ -352,16 +352,16 @@ export function FarmerLoginPage() {
         {/* Right Sign-In Form */}
         <section className="lg:col-span-6 bg-white rounded-3xl border border-emerald-950/10 p-6 sm:p-8 flex flex-col justify-center">
           <div className="space-y-2 mb-6">
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#132a1e]">
+            <h2 className="text-2xl sm:text-3xl font-bold text-[#2b1d14]">
               {t('farmerLoginTitle')}
             </h2>
-            <p className="text-base text-[#436050]">{t('farmerLoginSubtitle')}</p>
+            <p className="text-base text-[#6b5444]">{t('farmerLoginSubtitle')}</p>
           </div>
 
           {statusMessage && (
             <div
               role="status"
-              className="mb-5 p-4 rounded-2xl bg-[#edf3ed] border border-green-700/20 text-green-900 text-base font-semibold flex items-center gap-2.5"
+              className="mb-5 p-4 rounded-2xl bg-[#f3ece3] border border-green-700/20 text-green-900 text-base font-semibold flex items-center gap-2.5"
             >
               <CheckCircle2 className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
               <span>{statusMessage}</span>
@@ -513,25 +513,25 @@ export function FarmerRegisterPage() {
         <BackButton fallback="/" />
         <div className="bg-white rounded-3xl border border-emerald-950/10 p-6 sm:p-8">
         <div className="flex items-center gap-3 mb-2">
-          <div className="w-11 h-11 rounded-2xl bg-[#edf3ed] flex items-center justify-center text-green-700 shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-[#f3ece3] flex items-center justify-center text-green-700 shrink-0">
             <Sprout className="w-6 h-6" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#132a1e]">
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#2b1d14]">
               {t('farmerRegisterTitle')}
             </h1>
-            <p className="text-base text-[#436050]">{t('farmerRegisterSubtitle')}</p>
+            <p className="text-base text-[#6b5444]">{t('farmerRegisterSubtitle')}</p>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
           <div>
-            <label htmlFor="reg-name" className="block text-base font-semibold text-[#132a1e] mb-2">
+            <label htmlFor="reg-name" className="block text-base font-semibold text-[#2b1d14] mb-2">
               {t('labelName')}
             </label>
             <div className="relative">
               <User
-                className="w-5 h-5 text-[#436050] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-5 h-5 text-[#6b5444] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -548,12 +548,12 @@ export function FarmerRegisterPage() {
           </div>
 
           <div>
-            <label htmlFor="reg-location" className="block text-base font-semibold text-[#132a1e] mb-2">
+            <label htmlFor="reg-location" className="block text-base font-semibold text-[#2b1d14] mb-2">
               {t('labelLocation')}
             </label>
             <div className="relative">
               <MapPin
-                className="w-5 h-5 text-[#436050] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-5 h-5 text-[#6b5444] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -576,7 +576,7 @@ export function FarmerRegisterPage() {
               <span
                 role="status"
                 className={
-                  geoState === 'failed' ? 'text-amber-800' : geoState === 'detected' ? 'text-green-800' : 'text-[#436050]'
+                  geoState === 'failed' ? 'text-amber-800' : geoState === 'detected' ? 'text-green-800' : 'text-[#6b5444]'
                 }
               >
                 {geoState === 'detecting'
@@ -591,7 +591,7 @@ export function FarmerRegisterPage() {
                 type="button"
                 onClick={() => void detectLocation()}
                 disabled={busy || geoState === 'detecting'}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#edf3ed] px-3 py-1.5 font-semibold text-[#132a1e] hover:bg-[#dce9dc] disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#f3ece3] px-3 py-1.5 font-semibold text-[#2b1d14] hover:bg-[#e8dccb] disabled:opacity-60"
               >
                 <MapPin className="w-4 h-4 text-green-700" aria-hidden="true" />
                 {geoText.button}
@@ -600,7 +600,7 @@ export function FarmerRegisterPage() {
           </div>
 
           <div>
-            <span className="block text-base font-semibold text-[#132a1e] mb-2">
+            <span className="block text-base font-semibold text-[#2b1d14] mb-2">
               {t('labelPreferredLang')}
             </span>
             <div className="grid grid-cols-3 gap-3">
@@ -620,7 +620,7 @@ export function FarmerRegisterPage() {
                     className={`min-h-[52px] px-3 py-3 rounded-2xl text-base font-bold border transition-colors ${
                       selected
                         ? 'bg-green-700 text-white border-green-700'
-                        : 'bg-[#f6f9f6] text-[#132a1e] border-emerald-950/15 hover:bg-[#edf3ed]'
+                        : 'bg-[#faf6f0] text-[#2b1d14] border-emerald-950/15 hover:bg-[#f3ece3]'
                     }`}
                   >
                     {opt.label}
@@ -652,10 +652,10 @@ export function FarmerRegisterPage() {
         </form>
 
         <div className="mt-6 pt-6 border-t border-emerald-950/10 flex flex-wrap items-center justify-between gap-2 text-base">
-          <span className="text-[#436050]">{t('haveAccountPrompt')}</span>
+          <span className="text-[#6b5444]">{t('haveAccountPrompt')}</span>
           <Link
             to="/login"
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#edf3ed] hover:bg-[#dce9dc] text-green-800 font-bold transition-colors whitespace-nowrap inline-flex items-center"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#f3ece3] hover:bg-[#e8dccb] text-green-800 font-bold transition-colors whitespace-nowrap inline-flex items-center"
           >
             {t('goToLogin')}
           </Link>
@@ -726,14 +726,14 @@ export function AdminLoginPage() {
     <PublicAuthLayout>
       <div className="max-w-lg mx-auto bg-white rounded-3xl border border-emerald-950/10 p-6 sm:p-8">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-[#edf3ed] flex items-center justify-center text-green-700 shrink-0">
+          <div className="w-12 h-12 rounded-2xl bg-[#f3ece3] flex items-center justify-center text-green-700 shrink-0">
             <ShieldCheck className="w-7 h-7" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#132a1e]">
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#2b1d14]">
               {needsInitialSetup ? t('adminSetupTitle') : t('adminLoginTitle')}
             </h1>
-            <p className="text-base text-[#436050]">
+            <p className="text-base text-[#6b5444]">
               {needsInitialSetup ? t('adminSetupSubtitle') : t('adminLoginSubtitle')}
             </p>
           </div>
@@ -742,7 +742,7 @@ export function AdminLoginPage() {
         {statusMessage && (
           <div
             role="status"
-            className="mb-5 p-4 rounded-2xl bg-[#edf3ed] border border-green-700/20 text-green-900 text-base font-semibold flex items-center gap-2.5"
+            className="mb-5 p-4 rounded-2xl bg-[#f3ece3] border border-green-700/20 text-green-900 text-base font-semibold flex items-center gap-2.5"
           >
             <CheckCircle2 className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
             <span>{statusMessage}</span>
@@ -750,13 +750,13 @@ export function AdminLoginPage() {
         )}
 
         {loadingStatus ? (
-          <div className="py-10 text-center text-base text-[#436050]">{t('loadingData')}</div>
+          <div className="py-10 text-center text-base text-[#6b5444]">{t('loadingData')}</div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-5" noValidate>
             <div>
               <label
                 htmlFor="admin-email"
-                className="block text-base font-semibold text-[#132a1e] mb-2"
+                className="block text-base font-semibold text-[#2b1d14] mb-2"
               >
                 {t('labelAdminEmail')}
               </label>
@@ -767,14 +767,14 @@ export function AdminLoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={t('placeholderAdminEmail')}
-                className="w-full min-h-[52px] px-4 py-3 text-base bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] placeholder:text-[#6b8577] focus:outline-2 focus:outline-green-700"
+                className="w-full min-h-[52px] px-4 py-3 text-base bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] placeholder:text-[#8a7564] focus:outline-2 focus:outline-green-700"
               />
             </div>
 
             <div>
               <label
                 htmlFor="admin-password"
-                className="block text-base font-semibold text-[#132a1e] mb-2"
+                className="block text-base font-semibold text-[#2b1d14] mb-2"
               >
                 {t('labelAdminPassword')}
               </label>
@@ -786,12 +786,12 @@ export function AdminLoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={t('placeholderAdminPassword')}
-                className="w-full min-h-[52px] px-4 py-3 text-base bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] placeholder:text-[#6b8577] focus:outline-2 focus:outline-green-700"
+                className="w-full min-h-[52px] px-4 py-3 text-base bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] placeholder:text-[#8a7564] focus:outline-2 focus:outline-green-700"
               />
             </div>
 
             {needsInitialSetup && (
-              <p className="text-sm text-[#436050] bg-[#f6f9f6] p-3.5 rounded-2xl border border-emerald-950/10">
+              <p className="text-sm text-[#6b5444] bg-[#faf6f0] p-3.5 rounded-2xl border border-emerald-950/10">
                 {t('adminEnvHint')}
               </p>
             )}

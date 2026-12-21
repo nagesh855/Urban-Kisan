@@ -117,15 +117,15 @@ export function SowAdvicePage() {
     <div className="space-y-6">
       <div>
         <BackButton />
-        <h1 className="text-2xl sm:text-3xl font-bold text-[#132a1e]">{t('sowPageTitle')}</h1>
-        <p className="text-base text-[#436050] mt-1">{t('sowPageSubtitle')}</p>
+        <h1 className="text-2xl sm:text-3xl font-bold text-[#2b1d14]">{t('sowPageTitle')}</h1>
+        <p className="text-base text-[#6b5444] mt-1">{t('sowPageSubtitle')}</p>
       </div>
 
       {/* Crop Picker */}
       <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 space-y-5">
         <div className="flex items-center gap-2">
           <Calendar className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
-          <h2 className="text-lg font-bold text-[#132a1e]">{t('sowPickCropLabel')}</h2>
+          <h2 className="text-lg font-bold text-[#2b1d14]">{t('sowPickCropLabel')}</h2>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -141,7 +141,7 @@ export function SowAdvicePage() {
                 className={`min-h-[56px] px-4 py-3 rounded-2xl text-base font-bold border flex items-center justify-center gap-2 text-center transition-colors ${
                   isSelected
                     ? 'bg-green-700 text-white border-green-700'
-                    : 'bg-[#f6f9f6] hover:bg-[#edf3ed] text-[#132a1e] border-emerald-950/12'
+                    : 'bg-[#faf6f0] hover:bg-[#f3ece3] text-[#2b1d14] border-emerald-950/12'
                 }`}
               >
                 <Sprout className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -157,7 +157,7 @@ export function SowAdvicePage() {
             value={customCrop}
             onChange={(e) => setCustomCrop(e.target.value)}
             placeholder={t('sowCustomCropPlaceholder')}
-            className="flex-1 min-h-[52px] px-4 py-3 text-base bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] placeholder:text-[#6b8577] focus:outline-2 focus:outline-green-700"
+            className="flex-1 min-h-[52px] px-4 py-3 text-base bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] placeholder:text-[#8a7564] focus:outline-2 focus:outline-green-700"
           />
           <button
             type="submit"
@@ -172,7 +172,7 @@ export function SowAdvicePage() {
       {loading && (
         <div className="bg-white rounded-3xl border border-emerald-950/10 p-8 flex flex-col items-center justify-center gap-3 text-center">
           <Loader2 className="w-8 h-8 animate-spin text-green-700" aria-hidden="true" />
-          <p className="text-lg font-semibold text-[#132a1e]">{t('sowChecking')}</p>
+          <p className="text-lg font-semibold text-[#2b1d14]">{t('sowChecking')}</p>
         </div>
       )}
 
@@ -189,7 +189,7 @@ export function SowAdvicePage() {
         <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-emerald-950/10">
             <div className="space-y-1.5">
-              <div className="text-sm font-semibold text-[#436050]">{advice.crop}</div>
+              <div className="text-sm font-semibold text-[#6b5444]">{advice.crop}</div>
               <div
                 className={`inline-flex items-center gap-2.5 text-2xl sm:text-3xl font-bold ${
                   advice.verdict === 'sow_now'
@@ -236,24 +236,24 @@ export function SowAdvicePage() {
           </div>
 
           <div className="space-y-1.5">
-            <h3 className="text-lg font-bold text-[#132a1e]">{t('sowReasonTitle')}</h3>
-            <p className="text-base sm:text-lg text-[#284736] leading-relaxed">{advice.reason}</p>
+            <h3 className="text-lg font-bold text-[#2b1d14]">{t('sowReasonTitle')}</h3>
+            <p className="text-base sm:text-lg text-[#4a3426] leading-relaxed">{advice.reason}</p>
           </div>
 
-          <div className="p-4 sm:p-5 rounded-2xl bg-[#f6f9f6] border border-emerald-950/10 space-y-1.5">
+          <div className="p-4 sm:p-5 rounded-2xl bg-[#faf6f0] border border-emerald-950/10 space-y-1.5">
             <div className="flex items-center gap-2 text-green-800">
               <Droplets className="w-5 h-5 shrink-0" aria-hidden="true" />
               <h3 className="text-lg font-bold">{t('sowWateringTitle')}</h3>
             </div>
-            <p className="text-base text-[#132a1e] leading-relaxed">{advice.wateringPlan}</p>
+            <p className="text-base text-[#2b1d14] leading-relaxed">{advice.wateringPlan}</p>
           </div>
 
           <div className="space-y-2">
             <div className="flex items-center gap-2 text-amber-800">
               <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden="true" />
-              <h3 className="text-lg font-bold text-[#132a1e]">{t('sowRisksTitle')}</h3>
+              <h3 className="text-lg font-bold text-[#2b1d14]">{t('sowRisksTitle')}</h3>
             </div>
-            <ul className="space-y-2 text-base text-[#284736] list-disc pl-5">
+            <ul className="space-y-2 text-base text-[#4a3426] list-disc pl-5">
               {advice.risks.map((risk, idx) => (
                 <li key={idx}>{risk}</li>
               ))}

@@ -10,6 +10,7 @@ import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import type { LanguageCode } from '../types';
 import { nativePermissionsReady } from './nativeBoot';
+import { speakable } from '../utils/speakable';
 
 const localeOf = (lang: LanguageCode) => (lang === 'te' ? 'te-IN' : lang === 'hi' ? 'hi-IN' : 'en-IN');
 
@@ -22,7 +23,7 @@ export async function nativeSpeak(
   language: LanguageCode,
   callbacks?: { onStart?: () => void; onEnd?: () => void }
 ): Promise<void> {
-  const clean = text.replace(/[*#_`]/g, '').trim();
+  const clean = speakable(text);
   if (!clean) {
     callbacks?.onEnd?.();
     return;
@@ -48,6 +49,7 @@ export function nativeStopSpeaking(): void {
 /** How phone recognizers commonly hear "Kisan" -> the spelling the assistant expects. */
 const WAKE_VARIANTS: Record<string, string> = {
   kisan: 'kisan',
+  urbankisan: 'kisan',
   kisaan: 'kisan',
   kissan: 'kisan',
   kishan: 'kisan',

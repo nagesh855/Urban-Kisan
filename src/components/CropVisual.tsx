@@ -35,7 +35,7 @@ export function CropVisual({
 }: CropVisualProps) {
   if (imageUrl) {
     return (
-      <div className={`${sizeClass} bg-[#edf3ed] overflow-hidden shrink-0`}>
+      <div className={`${sizeClass} bg-[#f3ece3] overflow-hidden shrink-0`}>
         <img
           src={imageUrl}
           alt={alt}
@@ -78,7 +78,7 @@ export function CropVisual({
 
   return (
     <div
-      className={`${sizeClass} bg-[#edf3ed] flex items-center justify-center shrink-0 ${iconColor}`}
+      className={`${sizeClass} bg-[#f3ece3] flex items-center justify-center shrink-0 ${iconColor}`}
     >
       <Icon className="w-7 h-7" aria-hidden="true" />
     </div>

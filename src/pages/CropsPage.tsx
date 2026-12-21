@@ -263,14 +263,14 @@ export function CropsPage() {
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
           <BackButton />
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#132a1e]">{t('cropsPageTitle')}</h1>
-          <p className="text-base text-[#436050] mt-1">{t('cropsPageSubtitle')}</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#2b1d14]">{t('cropsPageTitle')}</h1>
+          <p className="text-base text-[#6b5444] mt-1">{t('cropsPageSubtitle')}</p>
         </div>
 
         <button
           type="button"
           onClick={() => routerNavigate('/sow')}
-          className="min-h-[48px] px-5 py-3 rounded-2xl bg-[#edf3ed] hover:bg-[#dce9dc] text-green-900 font-bold text-base inline-flex items-center gap-2 self-start sm:self-auto whitespace-nowrap transition-colors"
+          className="min-h-[48px] px-5 py-3 rounded-2xl bg-[#f3ece3] hover:bg-[#e8dccb] text-green-900 font-bold text-base inline-flex items-center gap-2 self-start sm:self-auto whitespace-nowrap transition-colors"
         >
           <Calendar className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
           <span>{t('actionBestSow')}</span>
@@ -285,7 +285,7 @@ export function CropsPage() {
           className={`flex-1 sm:flex-none min-h-[48px] px-5 py-2.5 rounded-xl text-base font-bold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
             activeTab === 'guide'
               ? 'bg-green-700 text-white'
-              : 'text-[#284736] hover:bg-[#edf3ed]'
+              : 'text-[#4a3426] hover:bg-[#f3ece3]'
           }`}
         >
           <BookOpen className="w-5 h-5 shrink-0" aria-hidden="true" />
@@ -299,7 +299,7 @@ export function CropsPage() {
           className={`flex-1 sm:flex-none min-h-[48px] px-5 py-2.5 rounded-xl text-base font-bold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
             activeTab === 'my-crops'
               ? 'bg-green-700 text-white'
-              : 'text-[#284736] hover:bg-[#edf3ed]'
+              : 'text-[#4a3426] hover:bg-[#f3ece3]'
           }`}
         >
           <Sprout className="w-5 h-5 shrink-0" aria-hidden="true" />
@@ -321,7 +321,7 @@ export function CropsPage() {
       {statusMsg && (
         <div
           role="status"
-          className="p-4 rounded-2xl bg-[#edf3ed] border border-green-700/20 text-green-900 text-base font-semibold flex items-center gap-2.5"
+          className="p-4 rounded-2xl bg-[#f3ece3] border border-green-700/20 text-green-900 text-base font-semibold flex items-center gap-2.5"
         >
           <CheckCircle2 className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
           <span>{statusMsg}</span>
@@ -329,7 +329,7 @@ export function CropsPage() {
       )}
 
       {loading ? (
-        <div className="bg-white rounded-3xl border border-emerald-950/10 p-8 text-center text-lg font-medium text-[#436050]">
+        <div className="bg-white rounded-3xl border border-emerald-950/10 p-8 text-center text-lg font-medium text-[#6b5444]">
           {t('loadingData')}
         </div>
       ) : activeTab === 'guide' ? (
@@ -338,7 +338,7 @@ export function CropsPage() {
           <section className="bg-white rounded-3xl border border-emerald-950/10 p-4 sm:p-5 space-y-4">
             <div className="relative">
               <Search
-                className="w-5 h-5 text-[#436050] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-5 h-5 text-[#6b5444] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -346,7 +346,7 @@ export function CropsPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('cropGuideSearchPlaceholder')}
-                className="w-full min-h-[50px] pl-12 pr-4 py-3 text-base bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                className="w-full min-h-[50px] pl-12 pr-4 py-3 text-base bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] focus:outline-2 focus:outline-green-700"
               />
             </div>
 
@@ -361,7 +361,7 @@ export function CropsPage() {
                     className={`min-h-[44px] px-4 py-2 rounded-xl text-sm sm:text-base font-bold transition-colors whitespace-nowrap ${
                       active
                         ? 'bg-green-700 text-white'
-                        : 'bg-[#edf3ed] text-[#132a1e] hover:bg-[#dce9dc]'
+                        : 'bg-[#f3ece3] text-[#2b1d14] hover:bg-[#e8dccb]'
                     }`}
                   >
                     {btn.label}
@@ -373,7 +373,7 @@ export function CropsPage() {
 
           {/* Crop Guide Cards Grid */}
           {filteredCatalog.length === 0 ? (
-            <div className="bg-white rounded-3xl border border-emerald-950/10 p-8 text-center text-base text-[#436050]">
+            <div className="bg-white rounded-3xl border border-emerald-950/10 p-8 text-center text-base text-[#6b5444]">
               {t('emptyCrops')}
             </div>
           ) : (
@@ -400,7 +400,7 @@ export function CropsPage() {
                         sizeClass="w-16 h-16 rounded-2xl"
                       />
                       <div className="min-w-0 flex-1">
-                        <h2 className="text-xl font-bold text-[#132a1e] group-hover:text-green-800 transition-colors">
+                        <h2 className="text-xl font-bold text-[#2b1d14] group-hover:text-green-800 transition-colors">
                           {displayName}
                         </h2>
                         <p className="text-sm font-semibold text-green-800 mt-1">
@@ -409,7 +409,7 @@ export function CropsPage() {
                             {crop.daysToHarvest} {t('cropDaysShort')}
                           </span>
                         </p>
-                        <p className="text-sm text-[#436050] mt-1 line-clamp-2">
+                        <p className="text-sm text-[#6b5444] mt-1 line-clamp-2">
                           {crop.sowingMonths[language] || crop.sowingMonths.en}
                         </p>
                       </div>
@@ -419,7 +419,7 @@ export function CropsPage() {
                       <button
                         type="button"
                         onClick={() => routerNavigate(`/crops/${crop.id}`)}
-                        className="min-h-[46px] px-3 py-2 rounded-2xl bg-[#edf3ed] hover:bg-[#dce9dc] text-green-900 text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                        className="min-h-[46px] px-3 py-2 rounded-2xl bg-[#f3ece3] hover:bg-[#e8dccb] text-green-900 text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
                       >
                         <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span>{t('cropViewGuideBtn')}</span>
@@ -452,8 +452,8 @@ export function CropsPage() {
         <div className="space-y-4">
           {myCrops.length === 0 ? (
             <section className="bg-white rounded-3xl border border-emerald-950/10 p-8 text-center space-y-4">
-              <Sprout className="w-12 h-12 text-green-700 mx-auto" aria-hidden="true" />
-              <p className="text-base text-[#436050] max-w-md mx-auto">
+              <Sprout className="w-12 h-12 text-leaf-700 mx-auto" aria-hidden="true" />
+              <p className="text-base text-[#6b5444] max-w-md mx-auto">
                 {t('cropMyCropsEmpty')}
               </p>
               <button
@@ -489,7 +489,7 @@ export function CropsPage() {
                           sizeClass="w-14 h-14 rounded-2xl"
                         />
                         <div className="min-w-0">
-                          <h2 className="text-xl font-bold text-[#132a1e] truncate">
+                          <h2 className="text-xl font-bold text-[#2b1d14] truncate">
                             {displayName}
                           </h2>
                           <p className="text-sm font-bold text-green-800 tabular-nums mt-0.5">
@@ -504,7 +504,7 @@ export function CropsPage() {
                         <button
                           type="button"
                           onClick={() => routerNavigate(`/crops/${item.cropGuideId}`)}
-                          className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#edf3ed] hover:bg-[#dce9dc] text-green-900 text-xs sm:text-sm font-bold whitespace-nowrap"
+                          className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#f3ece3] hover:bg-[#e8dccb] text-green-900 text-xs sm:text-sm font-bold whitespace-nowrap"
                         >
                           {t('cropViewGuideBtn')}
                         </button>
@@ -520,10 +520,10 @@ export function CropsPage() {
                     </div>
 
                     {/* Sowing Date Picker */}
-                    <div className="p-3.5 rounded-2xl bg-[#f6f9f6] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div className="p-3.5 rounded-2xl bg-[#faf6f0] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                       <label
                         htmlFor={`sow-date-${item.id}`}
-                        className="text-sm font-bold text-[#132a1e]"
+                        className="text-sm font-bold text-[#2b1d14]"
                       >
                         {t('cropSowingDateLabel')}
                       </label>
@@ -532,7 +532,7 @@ export function CropsPage() {
                         type="date"
                         value={item.sowingDate}
                         onChange={(e) => void handleUpdateSowingDate(item.id, e.target.value)}
-                        className="min-h-[42px] px-3 py-1.5 rounded-xl border border-emerald-950/15 bg-white text-sm font-semibold tabular-nums text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                        className="min-h-[42px] px-3 py-1.5 rounded-xl border border-emerald-950/15 bg-white text-sm font-semibold tabular-nums text-[#2b1d14] focus:outline-2 focus:outline-green-700"
                       />
                     </div>
 
@@ -540,7 +540,7 @@ export function CropsPage() {
                     <div className="space-y-2">
                       <label
                         htmlFor={`crop-notes-${item.id}`}
-                        className="block text-sm font-bold text-[#132a1e]"
+                        className="block text-sm font-bold text-[#2b1d14]"
                       >
                         {t('cropNotesLabel')}
                       </label>
@@ -555,13 +555,13 @@ export function CropsPage() {
                           }))
                         }
                         placeholder={t('cropNotesPlaceholder')}
-                        className="w-full px-3.5 py-2.5 rounded-2xl border border-emerald-950/15 bg-[#f6f9f6] text-base text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                        className="w-full px-3.5 py-2.5 rounded-2xl border border-emerald-950/15 bg-[#faf6f0] text-base text-[#2b1d14] focus:outline-2 focus:outline-green-700"
                       />
                       <button
                         type="button"
                         disabled={isSavingNotes}
                         onClick={() => void handleSaveNotes(item.id)}
-                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#edf3ed] hover:bg-[#dce9dc] disabled:opacity-60 text-green-900 text-sm font-bold inline-flex items-center gap-1.5 transition-colors"
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#f3ece3] hover:bg-[#e8dccb] disabled:opacity-60 text-green-900 text-sm font-bold inline-flex items-center gap-1.5 transition-colors"
                       >
                         <Check className="w-4 h-4" aria-hidden="true" />
                         <span>{t('cropSaveNotesBtn')}</span>
@@ -570,14 +570,14 @@ export function CropsPage() {
 
                     {/* Watering & Fertilizer Reminders */}
                     <div className="pt-2 border-t border-emerald-950/10 space-y-3">
-                      <p className="text-sm font-bold text-[#436050]">
+                      <p className="text-sm font-bold text-[#6b5444]">
                         {t('cropRemindersHeading')}
                       </p>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="p-3.5 rounded-2xl bg-[#f6f9f6] space-y-2.5">
+                        <div className="p-3.5 rounded-2xl bg-[#faf6f0] space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#132a1e]">
+                            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#2b1d14]">
                               <Droplets className="w-4 h-4 text-sky-700 shrink-0" aria-hidden="true" />
                               <span>{t('cropWateringReminderLabel')}</span>
                             </span>
@@ -589,7 +589,7 @@ export function CropsPage() {
                               className={`min-h-[32px] px-3 rounded-lg text-xs font-bold transition-colors ${
                                 item.wateringReminderEnabled
                                   ? 'bg-green-700 text-white'
-                                  : 'bg-white border border-emerald-950/15 text-[#436050]'
+                                  : 'bg-white border border-emerald-950/15 text-[#6b5444]'
                               }`}
                             >
                               {item.wateringReminderEnabled ? 'ON' : 'OFF'}
@@ -599,16 +599,16 @@ export function CropsPage() {
                             type="button"
                             disabled={isWaterReminding}
                             onClick={() => void handleSendReminderNow(item, 'watering')}
-                            className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white hover:bg-[#edf3ed] border border-emerald-950/10 text-green-900 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5"
+                            className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white hover:bg-[#f3ece3] border border-emerald-950/10 text-green-900 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5"
                           >
                             <BellRing className="w-4 h-4 shrink-0" aria-hidden="true" />
                             <span>{t('cropSendReminderNowBtn')}</span>
                           </button>
                         </div>
 
-                        <div className="p-3.5 rounded-2xl bg-[#f6f9f6] space-y-2.5">
+                        <div className="p-3.5 rounded-2xl bg-[#faf6f0] space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#132a1e]">
+                            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#2b1d14]">
                               <Sparkles className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
                               <span>{t('cropFertilizerReminderLabel')}</span>
                             </span>
@@ -620,7 +620,7 @@ export function CropsPage() {
                               className={`min-h-[32px] px-3 rounded-lg text-xs font-bold transition-colors ${
                                 item.fertilizerReminderEnabled
                                   ? 'bg-green-700 text-white'
-                                  : 'bg-white border border-emerald-950/15 text-[#436050]'
+                                  : 'bg-white border border-emerald-950/15 text-[#6b5444]'
                               }`}
                             >
                               {item.fertilizerReminderEnabled ? 'ON' : 'OFF'}
@@ -630,7 +630,7 @@ export function CropsPage() {
                             type="button"
                             disabled={isFertReminding}
                             onClick={() => void handleSendReminderNow(item, 'fertilizer')}
-                            className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white hover:bg-[#edf3ed] border border-emerald-950/10 text-green-900 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5"
+                            className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white hover:bg-[#f3ece3] border border-emerald-950/10 text-green-900 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5"
                           >
                             <BellRing className="w-4 h-4 shrink-0" aria-hidden="true" />
                             <span>{t('cropSendReminderNowBtn')}</span>

@@ -4,21 +4,62 @@
   --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", "Noto Sans Telugu", "Noto Sans Devanagari", system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", "Noto Sans Telugu", "Noto Sans Devanagari", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /*
+   * UrbanKisan earth theme (web + Android app).
+   * The UI's `green-*` classes render as SOIL / MUD browns (primary brand),
+   * `emerald-*` classes render as WATER blues (secondary), and `leaf-*` is the
+   * real plant green, used sparingly for healthy / success accents.
+   */
+  --color-green-50: #faf6f1;
+  --color-green-100: #f1e8dc;
+  --color-green-200: #e2d0b8;
+  --color-green-300: #cfb291;
+  --color-green-400: #b48d66;
+  --color-green-500: #9a6f48;
+  --color-green-600: #7f5636;
+  --color-green-700: #66432a;
+  --color-green-800: #503423;
+  --color-green-900: #3d281b;
+  --color-green-950: #24170f;
+
+  --color-emerald-50: #eff8fc;
+  --color-emerald-100: #d9eef8;
+  --color-emerald-200: #b6def1;
+  --color-emerald-300: #84c6e6;
+  --color-emerald-400: #4aa7d4;
+  --color-emerald-500: #2489bd;
+  --color-emerald-600: #186ea0;
+  --color-emerald-700: #165982;
+  --color-emerald-800: #174b6b;
+  --color-emerald-900: #183f59;
+  --color-emerald-950: #10283b;
+
+  --color-leaf-50: #f2f8ee;
+  --color-leaf-100: #e1f0d8;
+  --color-leaf-200: #c3e1b2;
+  --color-leaf-300: #9bcb83;
+  --color-leaf-400: #74b05a;
+  --color-leaf-500: #56943c;
+  --color-leaf-600: #42772e;
+  --color-leaf-700: #355e26;
+  --color-leaf-800: #2d4c22;
+  --color-leaf-900: #263f1e;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #f6f9f6;
-    color: #132a1e;
+    background-color: #faf6f0;
+    color: #2b1d14;
     -webkit-tap-highlight-color: transparent;
   }
 
   body {
     margin: 0;
     min-height: 100vh;
-    background-color: #f6f9f6;
-    color: #132a1e;
+    background-color: #faf6f0;
+    color: #2b1d14;
     line-height: 1.55;
   }
 

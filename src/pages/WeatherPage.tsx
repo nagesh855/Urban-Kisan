@@ -153,17 +153,17 @@ export function WeatherPage() {
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
           <BackButton />
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#132a1e]">
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#2b1d14]">
             {t('weatherPageTitle')}
           </h1>
-          <p className="text-base text-[#436050] mt-1">{t('weatherPageSubtitle')}</p>
+          <p className="text-base text-[#6b5444] mt-1">{t('weatherPageSubtitle')}</p>
         </div>
 
         <button
           type="button"
           onClick={handleUseGps}
           disabled={updatingGps}
-          className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#edf3ed] hover:bg-[#dce9dc] text-[#132a1e] text-sm font-bold inline-flex items-center gap-2 self-start sm:self-auto whitespace-nowrap"
+          className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#f3ece3] hover:bg-[#e8dccb] text-[#2b1d14] text-sm font-bold inline-flex items-center gap-2 self-start sm:self-auto whitespace-nowrap"
         >
           <MapPin className="w-4 h-4 text-green-700 shrink-0" aria-hidden="true" />
           <span>{updatingGps ? t('weatherUpdatingGps') : t('weatherUseGpsBtn')}</span>
@@ -187,7 +187,7 @@ export function WeatherPage() {
       )}
 
       {loading || !weather ? (
-        <div className="bg-white rounded-3xl border border-emerald-950/10 p-8 text-center text-base text-[#436050]">
+        <div className="bg-white rounded-3xl border border-emerald-950/10 p-8 text-center text-base text-[#6b5444]">
           {t('loadingData')}
         </div>
       ) : (
@@ -197,14 +197,14 @@ export function WeatherPage() {
             <section className="lg:col-span-6 bg-white rounded-3xl border border-emerald-950/10 p-6 space-y-5">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-semibold text-[#436050] flex items-center gap-1.5">
+                  <p className="text-sm font-semibold text-[#6b5444] flex items-center gap-1.5">
                     <MapPin className="w-4 h-4 text-green-700" aria-hidden="true" />
                     <span>{weather.location}</span>
                   </p>
-                  <div className="text-5xl font-bold tabular-nums text-[#132a1e] mt-1">
+                  <div className="text-5xl font-bold tabular-nums text-[#2b1d14] mt-1">
                     {weather.tempC}°C
                   </div>
-                  <p className="text-lg font-medium text-[#436050] mt-1">
+                  <p className="text-lg font-medium text-[#6b5444] mt-1">
                     {t(weather.conditionKey as TranslationKey)} · {t('feelsLikeLabel')}{' '}
                     <span className="tabular-nums">{weather.feelsLikeC}°C</span>
                   </p>
@@ -218,19 +218,19 @@ export function WeatherPage() {
                   <div className="text-xl font-bold tabular-nums">
                     {weather.humidityPercent}%
                   </div>
-                  <div className="text-sm text-[#436050]">{t('humidityLabel')}</div>
+                  <div className="text-sm text-[#6b5444]">{t('humidityLabel')}</div>
                 </div>
                 <div>
                   <CloudRain className="w-5 h-5 text-sky-700 mb-1" aria-hidden="true" />
                   <div className="text-xl font-bold tabular-nums">
                     {weather.rainChancePercent}%
                   </div>
-                  <div className="text-sm text-[#436050]">{t('rainLabel')}</div>
+                  <div className="text-sm text-[#6b5444]">{t('rainLabel')}</div>
                 </div>
                 <div>
                   <Wind className="w-5 h-5 text-green-700 mb-1" aria-hidden="true" />
                   <div className="text-xl font-bold tabular-nums">{weather.windKmh} km/h</div>
-                  <div className="text-sm text-[#436050]">{t('windLabel')}</div>
+                  <div className="text-sm text-[#6b5444]">{t('windLabel')}</div>
                 </div>
               </div>
             </section>
@@ -241,11 +241,11 @@ export function WeatherPage() {
                 <h2 className="text-lg font-bold text-green-800">
                   {t('weatherTodayAdviceLabel')}
                 </h2>
-                <p className="text-xl sm:text-2xl font-bold text-[#132a1e] mt-2 leading-snug">
+                <p className="text-xl sm:text-2xl font-bold text-[#2b1d14] mt-2 leading-snug">
                   {weather.todayAdvice}
                 </p>
               </div>
-              <div className="pt-4 border-t border-emerald-950/10 text-sm text-[#436050] space-y-1.5">
+              <div className="pt-4 border-t border-emerald-950/10 text-sm text-[#6b5444] space-y-1.5">
                 <p>{t('weatherWaterDay1')}</p>
                 <p>{t('weatherWaterDay2')}</p>
               </div>
@@ -254,16 +254,16 @@ export function WeatherPage() {
 
           {/* Advance alerts: rain, heat, wind, lightning (next 48 hours) */}
           <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6">
-            <h2 className="text-xl font-bold text-[#132a1e] mb-3">{riskText.title}</h2>
+            <h2 className="text-xl font-bold text-[#2b1d14] mb-3">{riskText.title}</h2>
             {weather.officialAlerts && weather.officialAlerts.length > 0 && (
               <ul className="mb-3 space-y-3">
                 {weather.officialAlerts.map((alert) => (
                   <li key={`${alert.headline}-${alert.effective}`} className="rounded-2xl border border-red-300 bg-red-50 p-4">
-                    <p className="text-base font-bold text-[#132a1e]">
+                    <p className="text-base font-bold text-[#2b1d14]">
                       🏛️ {riskText.official}: {alert.event || alert.headline}
                     </p>
-                    <p className="mt-1 text-sm leading-6 text-[#284736]">{alert.headline}</p>
-                    {alert.description && <p className="mt-1 text-sm leading-6 text-[#284736]">{alert.description}</p>}
+                    <p className="mt-1 text-sm leading-6 text-[#4a3426]">{alert.headline}</p>
+                    {alert.description && <p className="mt-1 text-sm leading-6 text-[#4a3426]">{alert.description}</p>}
                   </li>
                 ))}
               </ul>
@@ -277,8 +277,8 @@ export function WeatherPage() {
                       risk.level === 'severe' ? 'border-red-300 bg-red-50' : 'border-amber-300 bg-amber-50'
                     }`}
                   >
-                    <p className="text-base font-bold text-[#132a1e]">{risk.title}</p>
-                    <p className="mt-1 text-sm leading-6 text-[#284736]">{risk.message}</p>
+                    <p className="text-base font-bold text-[#2b1d14]">{risk.title}</p>
+                    <p className="mt-1 text-sm leading-6 text-[#4a3426]">{risk.message}</p>
                   </li>
                 ))}
               </ul>
@@ -290,20 +290,20 @@ export function WeatherPage() {
               <div className="mt-4 grid grid-cols-3 gap-3 border-t border-emerald-950/10 pt-4">
                 <div>
                   <div className="text-xl font-bold tabular-nums">{weather.environment.uvIndexMax}</div>
-                  <div className="text-sm text-[#436050]">{riskText.uv}</div>
+                  <div className="text-sm text-[#6b5444]">{riskText.uv}</div>
                 </div>
                 <div>
                   <div className="text-xl font-bold tabular-nums">{weather.environment.aqi ?? '—'}</div>
-                  <div className="text-sm text-[#436050]">{riskText.aqi}</div>
+                  <div className="text-sm text-[#6b5444]">{riskText.aqi}</div>
                 </div>
                 <div>
                   <div className="text-xl font-bold tabular-nums">{weather.environment.maxGustKmh} km/h</div>
-                  <div className="text-sm text-[#436050]">{riskText.gust}</div>
+                  <div className="text-sm text-[#6b5444]">{riskText.gust}</div>
                 </div>
               </div>
             )}
             {weather.source && (
-              <p className="mt-3 text-xs text-[#436050]">
+              <p className="mt-3 text-xs text-[#6b5444]">
                 {riskText.sourceLabel}: {SOURCE_NAME[weather.source]} · {new Date(weather.fetchedAt).toLocaleTimeString()}
               </p>
             )}
@@ -311,7 +311,7 @@ export function WeatherPage() {
 
           {/* Hourly Rain Chance Chart for Today */}
           <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6">
-            <h2 className="text-xl font-bold text-[#132a1e] mb-4">
+            <h2 className="text-xl font-bold text-[#2b1d14] mb-4">
               {t('weatherHourlyRainTitle')}
             </h2>
 
@@ -325,10 +325,10 @@ export function WeatherPage() {
                     const highRain = pt.rainChancePercent >= 50;
                     return (
                       <div key={pt.hourLabel} className="flex flex-col items-center h-full justify-end gap-1.5">
-                        <span className="text-xs font-bold tabular-nums text-[#284736]">
+                        <span className="text-xs font-bold tabular-nums text-[#4a3426]">
                           {pt.rainChancePercent}%
                         </span>
-                        <div className="w-full max-w-[32px] h-28 bg-[#edf3ed] rounded-xl flex items-end overflow-hidden">
+                        <div className="w-full max-w-[32px] h-28 bg-[#f3ece3] rounded-xl flex items-end overflow-hidden">
                           <div
                             style={{ height: `${barHeight}%` }}
                             className={`w-full rounded-t-xl transition-all ${
@@ -336,7 +336,7 @@ export function WeatherPage() {
                             }`}
                           />
                         </div>
-                        <span className="text-[11px] font-semibold text-[#436050] whitespace-nowrap">
+                        <span className="text-[11px] font-semibold text-[#6b5444] whitespace-nowrap">
                           {pt.hourLabel}
                         </span>
                       </div>
@@ -348,7 +348,7 @@ export function WeatherPage() {
 
           {/* 7-Day Forecast */}
           <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6">
-            <h2 className="text-xl font-bold text-[#132a1e] mb-4">
+            <h2 className="text-xl font-bold text-[#2b1d14] mb-4">
               {t('weather7DayTitle')}
             </h2>
 
@@ -361,10 +361,10 @@ export function WeatherPage() {
                   <div className="flex items-center gap-3 min-w-[130px]">
                     <WeatherConditionIcon conditionKey={day.conditionKey} className="w-7 h-7 shrink-0" />
                     <div>
-                      <div className="text-base font-bold text-[#132a1e]">
+                      <div className="text-base font-bold text-[#2b1d14]">
                         {formatDayLabel(day.date)}
                       </div>
-                      <div className="text-xs text-[#436050]">
+                      <div className="text-xs text-[#6b5444]">
                         {t(day.conditionKey as TranslationKey)}
                       </div>
                     </div>
@@ -377,7 +377,7 @@ export function WeatherPage() {
                     <span className="hidden sm:inline text-amber-800 whitespace-nowrap">
                       {day.sunshineHours} {t('weatherSunHours')}
                     </span>
-                    <span className="text-base font-bold text-[#132a1e] whitespace-nowrap">
+                    <span className="text-base font-bold text-[#2b1d14] whitespace-nowrap">
                       {day.maxTempC}° / {day.minTempC}°
                     </span>
                   </div>

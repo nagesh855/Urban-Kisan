@@ -231,14 +231,14 @@ export function AdminCropsPage() {
       <div>
         <BackButton fallback="/admin" />
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-[#edf3ed] text-green-700 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-[#f3ece3] text-green-700 flex items-center justify-center shrink-0">
             <Sprout className="w-6 h-6" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#132a1e]">
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#2b1d14]">
               {t('adminCropsTitle')}
             </h1>
-            <p className="text-base text-[#436050]">{t('adminCropsSubtitle')}</p>
+            <p className="text-base text-[#6b5444]">{t('adminCropsSubtitle')}</p>
           </div>
         </div>
       </div>
@@ -255,7 +255,7 @@ export function AdminCropsPage() {
       {statusMsg && (
         <div
           role="status"
-          className="p-4 rounded-2xl bg-[#edf3ed] border border-green-700/20 text-green-900 text-base font-semibold flex items-center gap-2.5"
+          className="p-4 rounded-2xl bg-[#f3ece3] border border-green-700/20 text-green-900 text-base font-semibold flex items-center gap-2.5"
         >
           <CheckCircle2 className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
           <span>{statusMsg}</span>
@@ -264,7 +264,7 @@ export function AdminCropsPage() {
 
       {/* Add / Edit Multilingual Crop Form */}
       <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 space-y-5">
-        <h2 className="text-xl font-bold text-[#132a1e]">
+        <h2 className="text-xl font-bold text-[#2b1d14]">
           {editingId ? t('adminCropsEditHeading') : t('adminCropsAddHeading')}
         </h2>
 
@@ -273,7 +273,7 @@ export function AdminCropsPage() {
             <div>
               <label
                 htmlFor="crop-season"
-                className="block text-sm font-bold text-[#132a1e] mb-1.5"
+                className="block text-sm font-bold text-[#2b1d14] mb-1.5"
               >
                 {t('adminCropsSeasonLabel')}
               </label>
@@ -283,7 +283,7 @@ export function AdminCropsPage() {
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, season: e.target.value as CropSeason }))
                 }
-                className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl border border-emerald-950/15 bg-[#f6f9f6] text-base text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl border border-emerald-950/15 bg-[#faf6f0] text-base text-[#2b1d14] focus:outline-2 focus:outline-green-700"
               >
                 <option value="summer">{t('seasonSummer')}</option>
                 <option value="monsoon">{t('seasonMonsoon')}</option>
@@ -294,7 +294,7 @@ export function AdminCropsPage() {
             <div>
               <label
                 htmlFor="crop-days"
-                className="block text-sm font-bold text-[#132a1e] mb-1.5"
+                className="block text-sm font-bold text-[#2b1d14] mb-1.5"
               >
                 {t('adminCropsDaysLabel')}
               </label>
@@ -308,14 +308,14 @@ export function AdminCropsPage() {
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, daysToHarvest: e.target.value }))
                 }
-                className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl border border-emerald-950/15 bg-[#f6f9f6] text-base tabular-nums text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl border border-emerald-950/15 bg-[#faf6f0] text-base tabular-nums text-[#2b1d14] focus:outline-2 focus:outline-green-700"
               />
             </div>
 
             <div>
               <label
                 htmlFor="crop-icon"
-                className="block text-sm font-bold text-[#132a1e] mb-1.5"
+                className="block text-sm font-bold text-[#2b1d14] mb-1.5"
               >
                 {t('adminCropsIconLabel')}
               </label>
@@ -323,7 +323,7 @@ export function AdminCropsPage() {
                 id="crop-icon"
                 value={form.iconKey}
                 onChange={(e) => setForm((prev) => ({ ...prev, iconKey: e.target.value }))}
-                className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl border border-emerald-950/15 bg-[#f6f9f6] text-base text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl border border-emerald-950/15 bg-[#faf6f0] text-base text-[#2b1d14] focus:outline-2 focus:outline-green-700"
               >
                 <option value="leafy">Leafy Green</option>
                 <option value="tomato">Tomato / Fruit</option>
@@ -339,13 +339,13 @@ export function AdminCropsPage() {
           {/* 3-Language Fields */}
           <div className="space-y-4">
             {localizedFields.map((field) => (
-              <div key={field.key} className="p-4 rounded-2xl bg-[#f6f9f6] space-y-2.5">
-                <div className="text-sm font-bold text-[#132a1e]">{field.label}</div>
+              <div key={field.key} className="p-4 rounded-2xl bg-[#faf6f0] space-y-2.5">
+                <div className="text-sm font-bold text-[#2b1d14]">{field.label}</div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div>
                     <label
                       htmlFor={`f-${field.key}-en`}
-                      className="block text-xs font-bold text-[#436050] mb-1"
+                      className="block text-xs font-bold text-[#6b5444] mb-1"
                     >
                       English
                     </label>
@@ -355,13 +355,13 @@ export function AdminCropsPage() {
                       required
                       value={form[field.key].en}
                       onChange={(e) => updateLocalized(field.key, 'en', e.target.value)}
-                      className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-emerald-950/15 bg-white text-sm text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                      className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-emerald-950/15 bg-white text-sm text-[#2b1d14] focus:outline-2 focus:outline-green-700"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor={`f-${field.key}-te`}
-                      className="block text-xs font-bold text-[#436050] mb-1"
+                      className="block text-xs font-bold text-[#6b5444] mb-1"
                     >
                       తెలుగు
                     </label>
@@ -371,13 +371,13 @@ export function AdminCropsPage() {
                       required
                       value={form[field.key].te}
                       onChange={(e) => updateLocalized(field.key, 'te', e.target.value)}
-                      className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-emerald-950/15 bg-white text-sm text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                      className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-emerald-950/15 bg-white text-sm text-[#2b1d14] focus:outline-2 focus:outline-green-700"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor={`f-${field.key}-hi`}
-                      className="block text-xs font-bold text-[#436050] mb-1"
+                      className="block text-xs font-bold text-[#6b5444] mb-1"
                     >
                       हिन्दी
                     </label>
@@ -387,7 +387,7 @@ export function AdminCropsPage() {
                       required
                       value={form[field.key].hi}
                       onChange={(e) => updateLocalized(field.key, 'hi', e.target.value)}
-                      className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-emerald-950/15 bg-white text-sm text-[#132a1e] focus:outline-2 focus:outline-green-700"
+                      className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-emerald-950/15 bg-white text-sm text-[#2b1d14] focus:outline-2 focus:outline-green-700"
                     />
                   </div>
                 </div>
@@ -409,7 +409,7 @@ export function AdminCropsPage() {
               <button
                 type="button"
                 onClick={resetForm}
-                className="min-h-[48px] px-5 py-3 rounded-2xl bg-[#edf3ed] hover:bg-[#dce9dc] text-[#132a1e] text-base font-bold transition-colors"
+                className="min-h-[48px] px-5 py-3 rounded-2xl bg-[#f3ece3] hover:bg-[#e8dccb] text-[#2b1d14] text-base font-bold transition-colors"
               >
                 {t('managePricesCancelEditBtn')}
               </button>
@@ -421,13 +421,13 @@ export function AdminCropsPage() {
       {/* Catalog List */}
       <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <h2 className="text-xl font-bold text-[#132a1e]">
+          <h2 className="text-xl font-bold text-[#2b1d14]">
             {t('cropGuideTabTitle')} ({filteredCrops.length})
           </h2>
 
           <div className="relative w-full sm:w-80">
             <Search
-              className="w-4 h-4 text-[#436050] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-4 h-4 text-[#6b5444] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -435,13 +435,13 @@ export function AdminCropsPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('adminCropsSearchPlaceholder')}
-              className="w-full min-h-[44px] pl-10 pr-4 py-2 text-sm sm:text-base bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] focus:outline-2 focus:outline-green-700"
+              className="w-full min-h-[44px] pl-10 pr-4 py-2 text-sm sm:text-base bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] focus:outline-2 focus:outline-green-700"
             />
           </div>
         </div>
 
         {loading ? (
-          <p className="text-base text-[#436050] py-4">{t('loadingData')}</p>
+          <p className="text-base text-[#6b5444] py-4">{t('loadingData')}</p>
         ) : (
           <div className="divide-y divide-emerald-950/10">
             {filteredCrops.map((crop) => {
@@ -459,10 +459,10 @@ export function AdminCropsPage() {
                       sizeClass="w-12 h-12 rounded-2xl"
                     />
                     <div className="min-w-0">
-                      <div className="text-lg font-bold text-[#132a1e] truncate">
+                      <div className="text-lg font-bold text-[#2b1d14] truncate">
                         {crop.name.en} · {crop.name.te} · {crop.name.hi}
                       </div>
-                      <div className="text-sm text-[#436050] tabular-nums">
+                      <div className="text-sm text-[#6b5444] tabular-nums">
                         {t(seasonToTranslationKey(crop.season))} · {crop.daysToHarvest}{' '}
                         {t('cropDaysShort')}
                       </div>
@@ -473,7 +473,7 @@ export function AdminCropsPage() {
                     <button
                       type="button"
                       onClick={() => handleEdit(crop)}
-                      className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#edf3ed] hover:bg-[#dce9dc] text-green-900 text-sm font-bold inline-flex items-center gap-1.5"
+                      className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#f3ece3] hover:bg-[#e8dccb] text-green-900 text-sm font-bold inline-flex items-center gap-1.5"
                     >
                       <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{t('managePricesEditBtn')}</span>

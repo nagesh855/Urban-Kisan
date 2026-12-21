@@ -45,7 +45,7 @@ function ScansLast30DaysChart({ points }: { points: Array<{ date: string; count:
           y={padTop + 10}
           textAnchor="end"
           fontSize="10"
-          fill="#436050"
+          fill="#6b5444"
         >
           {maxVal}
         </text>
@@ -54,7 +54,7 @@ function ScansLast30DaysChart({ points }: { points: Array<{ date: string; count:
           y={padTop + chartH}
           textAnchor="end"
           fontSize="10"
-          fill="#436050"
+          fill="#6b5444"
         >
           0
         </text>
@@ -73,7 +73,7 @@ function ScansLast30DaysChart({ points }: { points: Array<{ date: string; count:
                 width={barW}
                 height={barH}
                 rx={3}
-                fill={pt.count > 0 ? '#15803d' : '#dce9dc'}
+                fill={pt.count > 0 ? '#7f5636' : '#e8dccb'}
               />
               {showLabel && (
                 <text
@@ -81,7 +81,7 @@ function ScansLast30DaysChart({ points }: { points: Array<{ date: string; count:
                   y={height - 6}
                   textAnchor="middle"
                   fontSize="10"
-                  fill="#436050"
+                  fill="#6b5444"
                 >
                   {pt.date.slice(5)}
                 </text>
@@ -102,7 +102,7 @@ function HorizontalRankBars({
   emptyLabel: string;
 }) {
   if (rows.length === 0) {
-    return <p className="text-sm text-[#436050] py-3">{emptyLabel}</p>;
+    return <p className="text-sm text-[#6b5444] py-3">{emptyLabel}</p>;
   }
   const maxCount = Math.max(1, ...rows.map((r) => r.count));
 
@@ -113,14 +113,14 @@ function HorizontalRankBars({
         return (
           <div key={row.label} className="space-y-1">
             <div className="flex items-center justify-between gap-2 text-sm">
-              <span className="font-semibold text-[#132a1e] truncate">{row.label}</span>
+              <span className="font-semibold text-[#2b1d14] truncate">{row.label}</span>
               <span className="font-bold tabular-nums text-green-800 shrink-0">
                 {row.count}
               </span>
             </div>
             <svg viewBox="0 0 100 6" className="w-full h-2.5" preserveAspectRatio="none">
-              <rect x="0" y="0" width="100" height="6" rx="3" fill="#edf3ed" />
-              <rect x="0" y="0" width={barWidthPct} height="6" rx="3" fill="#15803d" />
+              <rect x="0" y="0" width="100" height="6" rx="3" fill="#f3ece3" />
+              <rect x="0" y="0" width={barWidthPct} height="6" rx="3" fill="#7f5636" />
             </svg>
           </div>
         );
@@ -163,25 +163,25 @@ export function AdminAnalyticsPage() {
       <div>
         <BackButton fallback="/admin" />
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-[#edf3ed] text-green-700 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-[#f3ece3] text-green-700 flex items-center justify-center shrink-0">
             <BarChart3 className="w-6 h-6" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#132a1e]">
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#2b1d14]">
               {t('adminAnalyticsTitle')}
             </h1>
-            <p className="text-base text-[#436050]">{t('adminAnalyticsSubtitle')}</p>
+            <p className="text-base text-[#6b5444]">{t('adminAnalyticsSubtitle')}</p>
           </div>
         </div>
       </div>
 
       {loading ? (
-        <div className="bg-white rounded-3xl border border-emerald-950/10 p-8 text-center text-lg font-medium text-[#436050]">
+        <div className="bg-white rounded-3xl border border-emerald-950/10 p-8 text-center text-lg font-medium text-[#6b5444]">
           {t('loadingData')}
         </div>
       ) : error || !analytics ? (
         <div className="bg-white rounded-3xl border border-emerald-950/10 p-8 text-center space-y-4">
-          <p className="text-lg font-medium text-[#132a1e]">{error || t('errorGeneric')}</p>
+          <p className="text-lg font-medium text-[#2b1d14]">{error || t('errorGeneric')}</p>
           <button
             type="button"
             onClick={() => void loadAnalytics()}
@@ -195,28 +195,28 @@ export function AdminAnalyticsPage() {
           {/* KPI Summary */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="bg-white rounded-3xl border border-emerald-950/10 p-5 flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-[#edf3ed] text-green-700 flex items-center justify-center shrink-0">
+              <div className="w-12 h-12 rounded-2xl bg-[#f3ece3] text-green-700 flex items-center justify-center shrink-0">
                 <Users className="w-6 h-6" aria-hidden="true" />
               </div>
               <div>
-                <div className="text-3xl font-bold tabular-nums text-[#132a1e]">
+                <div className="text-3xl font-bold tabular-nums text-[#2b1d14]">
                   {analytics.totalFarmers}
                 </div>
-                <div className="text-sm font-semibold text-[#436050]">
+                <div className="text-sm font-semibold text-[#6b5444]">
                   {t('analyticsTotalFarmers')}
                 </div>
               </div>
             </div>
 
             <div className="bg-white rounded-3xl border border-emerald-950/10 p-5 flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-[#edf3ed] text-green-700 flex items-center justify-center shrink-0">
+              <div className="w-12 h-12 rounded-2xl bg-[#f3ece3] text-green-700 flex items-center justify-center shrink-0">
                 <Camera className="w-6 h-6" aria-hidden="true" />
               </div>
               <div>
-                <div className="text-3xl font-bold tabular-nums text-[#132a1e]">
+                <div className="text-3xl font-bold tabular-nums text-[#2b1d14]">
                   {analytics.totalScans}
                 </div>
-                <div className="text-sm font-semibold text-[#436050]">
+                <div className="text-sm font-semibold text-[#6b5444]">
                   {t('analyticsTotalScans')}
                 </div>
               </div>
@@ -225,7 +225,7 @@ export function AdminAnalyticsPage() {
 
           {/* Scans Last 30 Days Chart */}
           <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 space-y-3">
-            <h2 className="text-xl font-bold text-[#132a1e]">
+            <h2 className="text-xl font-bold text-[#2b1d14]">
               {t('analyticsScans30DaysTitle')}
             </h2>
             <ScansLast30DaysChart points={analytics.scansLast30Days} />
@@ -236,7 +236,7 @@ export function AdminAnalyticsPage() {
             <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 space-y-4">
               <div className="flex items-center gap-2.5">
                 <Bug className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
-                <h2 className="text-xl font-bold text-[#132a1e]">
+                <h2 className="text-xl font-bold text-[#2b1d14]">
                   {t('analyticsTopProblemsTitle')}
                 </h2>
               </div>
@@ -248,8 +248,8 @@ export function AdminAnalyticsPage() {
 
             <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 space-y-4">
               <div className="flex items-center gap-2.5">
-                <Sprout className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
-                <h2 className="text-xl font-bold text-[#132a1e]">
+                <Sprout className="w-5 h-5 text-leaf-700 shrink-0" aria-hidden="true" />
+                <h2 className="text-xl font-bold text-[#2b1d14]">
                   {t('analyticsTopCropsTitle')}
                 </h2>
               </div>
@@ -264,13 +264,13 @@ export function AdminAnalyticsPage() {
           <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2.5">
               <MessageSquare className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
-              <h2 className="text-xl font-bold text-[#132a1e]">
+              <h2 className="text-xl font-bold text-[#2b1d14]">
                 {t('analyticsTopQuestionsTitle')}
               </h2>
             </div>
 
             {analytics.mostAskedQuestions.length === 0 ? (
-              <p className="text-sm text-[#436050] py-2">{t('analyticsNoDataYet')}</p>
+              <p className="text-sm text-[#6b5444] py-2">{t('analyticsNoDataYet')}</p>
             ) : (
               <div className="divide-y divide-emerald-950/10">
                 {analytics.mostAskedQuestions.map((q) => (
@@ -278,7 +278,7 @@ export function AdminAnalyticsPage() {
                     key={q.question}
                     className="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-4"
                   >
-                    <p className="text-base text-[#132a1e]">{q.question}</p>
+                    <p className="text-base text-[#2b1d14]">{q.question}</p>
                     <span className="font-bold tabular-nums text-green-800 shrink-0">
                       {q.count}×
                     </span>

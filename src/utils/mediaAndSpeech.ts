@@ -1,6 +1,7 @@
 import type { LanguageCode } from '../types';
 import { isNativeApp } from '../native/platform';
 import { nativeSpeak, nativeStopSpeaking } from '../native/nativeSpeech';
+import { speakable } from './speakable';
 
 export function getSpeechLocale(language: LanguageCode): string {
   switch (language) {
@@ -36,7 +37,7 @@ export function speakText(
     return false;
   }
 
-  const cleanText = text.replace(/[*#_`]/g, '').trim();
+  const cleanText = speakable(text);
   if (!cleanText) return false;
 
   window.speechSynthesis.cancel();

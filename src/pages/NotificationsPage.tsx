@@ -44,7 +44,7 @@ function NotificationTypeIcon({ type }: { type: NotificationType }) {
     case 'daily':
       return <CloudSun className="w-5 h-5 text-green-700" aria-hidden="true" />;
     case 'sowing':
-      return <Sprout className="w-5 h-5 text-green-700" aria-hidden="true" />;
+      return <Sprout className="w-5 h-5 text-leaf-700" aria-hidden="true" />;
     case 'watering':
       return <Droplets className="w-5 h-5 text-sky-700" aria-hidden="true" />;
     case 'fertilizer':
@@ -215,17 +215,17 @@ export function NotificationsPage() {
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
           <BackButton />
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#132a1e]">
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#2b1d14]">
             {t('notificationsPageTitle')}
           </h1>
-          <p className="text-base text-[#436050] mt-1">{t('notificationsPageSubtitle')}</p>
+          <p className="text-base text-[#6b5444] mt-1">{t('notificationsPageSubtitle')}</p>
         </div>
 
         {hasUnread && (
           <button
             type="button"
             onClick={() => void handleMarkAllRead()}
-            className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#edf3ed] hover:bg-[#dce9dc] text-green-900 text-sm font-bold inline-flex items-center gap-2 self-start sm:self-auto whitespace-nowrap"
+            className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#f3ece3] hover:bg-[#e8dccb] text-green-900 text-sm font-bold inline-flex items-center gap-2 self-start sm:self-auto whitespace-nowrap"
           >
             <CheckCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{t('notifMarkAllRead')}</span>
@@ -236,12 +236,12 @@ export function NotificationsPage() {
       {/* Browser Push Permission Card */}
       <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-start gap-3.5">
-          <div className="w-11 h-11 rounded-2xl bg-[#edf3ed] text-green-700 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-[#f3ece3] text-green-700 flex items-center justify-center shrink-0">
             <BellRing className="w-6 h-6" aria-hidden="true" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-[#132a1e]">{t('notifPushTitle')}</h2>
-            <p className="text-sm text-[#436050] mt-0.5">
+            <h2 className="text-base font-bold text-[#2b1d14]">{t('notifPushTitle')}</h2>
+            <p className="text-sm text-[#6b5444] mt-0.5">
               {pushState === 'enabled'
                 ? t('notifPushEnabled')
                 : pushState === 'fallback'
@@ -266,11 +266,11 @@ export function NotificationsPage() {
       {/* Notifications List */}
       <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6">
         {loading ? (
-          <p className="text-base text-[#436050]">{t('loadingData')}</p>
+          <p className="text-base text-[#6b5444]">{t('loadingData')}</p>
         ) : notifications.length === 0 ? (
           <div className="py-8 text-center space-y-2">
-            <Bell className="w-10 h-10 text-[#436050] mx-auto" aria-hidden="true" />
-            <p className="text-base text-[#436050]">{t('notifEmpty')}</p>
+            <Bell className="w-10 h-10 text-[#6b5444] mx-auto" aria-hidden="true" />
+            <p className="text-base text-[#6b5444]">{t('notifEmpty')}</p>
           </div>
         ) : (
           <div className="divide-y divide-emerald-950/10">
@@ -282,12 +282,12 @@ export function NotificationsPage() {
                 }`}
               >
                 <div className="flex items-start gap-3.5 min-w-0">
-                  <div className="w-11 h-11 rounded-2xl bg-[#edf3ed] flex items-center justify-center shrink-0 mt-0.5">
+                  <div className="w-11 h-11 rounded-2xl bg-[#f3ece3] flex items-center justify-center shrink-0 mt-0.5">
                     <NotificationTypeIcon type={item.type} />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#436050]">
-                      <span className={item.read ? 'text-[#436050]' : 'text-green-800 font-bold'}>
+                    <div className="text-xs font-semibold text-[#6b5444]">
+                      <span className={item.read ? 'text-[#6b5444]' : 'text-green-800 font-bold'}>
                         {item.read ? t('notifReadLabel') : t('notifUnreadLabel')}
                       </span>
                       {' · '}
@@ -295,8 +295,8 @@ export function NotificationsPage() {
                       {' · '}
                       <span className="tabular-nums">{formatTime(item.createdAt)}</span>
                     </div>
-                    <h3 className="text-lg font-bold text-[#132a1e] mt-0.5">{item.title}</h3>
-                    <p className="text-base text-[#284736] mt-1 leading-relaxed">
+                    <h3 className="text-lg font-bold text-[#2b1d14] mt-0.5">{item.title}</h3>
+                    <p className="text-base text-[#4a3426] mt-1 leading-relaxed">
                       {item.message}
                     </p>
                   </div>
@@ -306,7 +306,7 @@ export function NotificationsPage() {
                   <button
                     type="button"
                     onClick={() => void handleMarkRead(item.id)}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#edf3ed] hover:bg-[#dce9dc] text-green-900 text-sm font-bold inline-flex items-center gap-1.5 self-start shrink-0 whitespace-nowrap"
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#f3ece3] hover:bg-[#e8dccb] text-green-900 text-sm font-bold inline-flex items-center gap-1.5 self-start shrink-0 whitespace-nowrap"
                   >
                     <Check className="w-4 h-4" aria-hidden="true" />
                     <span>{t('notifMarkRead')}</span>

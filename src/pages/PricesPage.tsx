@@ -49,9 +49,9 @@ function PriceHistoryChart({
     const baseY = padTop + plotH;
 
     const bars = [
-      { label: minLabel, value: pt.minPricePerKg, color: '#65a30d', x: 110 },
-      { label: modalLabel, value: pt.modalPricePerKg, color: '#15803d', x: 280 },
-      { label: maxLabel, value: pt.maxPricePerKg, color: '#0f766e', x: 450 },
+      { label: minLabel, value: pt.minPricePerKg, color: '#56943c', x: 110 },
+      { label: modalLabel, value: pt.modalPricePerKg, color: '#7f5636', x: 280 },
+      { label: maxLabel, value: pt.maxPricePerKg, color: '#186ea0', x: 450 },
     ];
     const barW = 80;
 
@@ -63,7 +63,7 @@ function PriceHistoryChart({
           role="img"
           aria-label="Min, modal, and max vegetable price per kg chart"
         >
-          <line x1="40" y1={baseY} x2={width - 40} y2={baseY} stroke="#cbd9cd" strokeWidth="1.5" />
+          <line x1="40" y1={baseY} x2={width - 40} y2={baseY} stroke="#d9c9b3" strokeWidth="1.5" />
           {bars.map((b) => {
             const h = Math.max(10, (b.value / maxVal) * plotH);
             const y = baseY - h;
@@ -76,7 +76,7 @@ function PriceHistoryChart({
                   textAnchor="middle"
                   fontSize="14"
                   fontWeight="700"
-                  fill="#132a1e"
+                  fill="#2b1d14"
                 >
                   ₹{b.value}/kg
                 </text>
@@ -86,7 +86,7 @@ function PriceHistoryChart({
                   textAnchor="middle"
                   fontSize="13"
                   fontWeight="600"
-                  fill="#436050"
+                  fill="#6b5444"
                 >
                   {b.label}
                 </text>
@@ -139,8 +139,8 @@ function PriceHistoryChart({
       >
         <defs>
           <linearGradient id="savedPriceArea" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#15803d" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#15803d" stopOpacity="0.02" />
+            <stop offset="0%" stopColor="#7f5636" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#7f5636" stopOpacity="0.02" />
           </linearGradient>
         </defs>
 
@@ -153,7 +153,7 @@ function PriceHistoryChart({
                 y1={y}
                 x2={width - padRight}
                 y2={y}
-                stroke="#dce8de"
+                stroke="#e6d9c6"
                 strokeWidth="1"
                 strokeDasharray="4 4"
               />
@@ -163,7 +163,7 @@ function PriceHistoryChart({
                 textAnchor="end"
                 fontSize="11"
                 fontWeight="600"
-                fill="#436050"
+                fill="#6b5444"
               >
                 ₹{val}
               </text>
@@ -174,7 +174,7 @@ function PriceHistoryChart({
         <path d={areaPath} fill="url(#savedPriceArea)" />
         <polyline
           fill="none"
-          stroke="#15803d"
+          stroke="#7f5636"
           strokeWidth="3"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -187,7 +187,7 @@ function PriceHistoryChart({
               cx={p.x}
               cy={p.y}
               r={5}
-              fill="#15803d"
+              fill="#7f5636"
               stroke="#ffffff"
               strokeWidth="2"
             />
@@ -197,14 +197,14 @@ function PriceHistoryChart({
               textAnchor="middle"
               fontSize="11"
               fontWeight="700"
-              fill="#132a1e"
+              fill="#2b1d14"
             >
               ₹{p.point.modalPricePerKg}
             </text>
           </g>
         ))}
 
-        <text x={padLeft} y={height - 10} textAnchor="start" fontSize="11" fill="#436050">
+        <text x={padLeft} y={height - 10} textAnchor="start" fontSize="11" fill="#6b5444">
           {history[0].date}
         </text>
         <text
@@ -213,7 +213,7 @@ function PriceHistoryChart({
           textAnchor="end"
           fontSize="11"
           fontWeight="700"
-          fill="#132a1e"
+          fill="#2b1d14"
         >
           {history[history.length - 1].date}
         </text>
@@ -316,16 +316,16 @@ export function PricesPage() {
         <div>
           <BackButton />
           <div className="flex flex-wrap items-baseline gap-2.5">
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#132a1e]">
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#2b1d14]">
               {t('pricesPageTitle')}
             </h1>
             {detail && !detail.isAiEstimate && (
-              <span className="text-xs font-semibold text-[#436050]">
+              <span className="text-xs font-semibold text-[#6b5444]">
                 · {detail.isSampleData ? t('sampleDataLabel') : t('liveDataLabel')}
               </span>
             )}
           </div>
-          <p className="text-base text-[#436050] mt-1">{t('pricesPageSubtitle')}</p>
+          <p className="text-base text-[#6b5444] mt-1">{t('pricesPageSubtitle')}</p>
         </div>
 
         <button
@@ -359,7 +359,7 @@ export function PricesPage() {
         <form onSubmit={handleCustomSearchSubmit} className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
             <Search
-              className="w-5 h-5 text-[#436050] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-5 h-5 text-[#6b5444] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -367,7 +367,7 @@ export function PricesPage() {
               value={customSearchInput}
               onChange={(e) => setCustomSearchInput(e.target.value)}
               placeholder={t('pricesSearchPlaceholder')}
-              className="w-full min-h-[52px] pl-12 pr-4 py-3 text-base bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] focus:outline-2 focus:outline-green-700"
+              className="w-full min-h-[52px] pl-12 pr-4 py-3 text-base bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] focus:outline-2 focus:outline-green-700"
             />
           </div>
           <button
@@ -386,7 +386,7 @@ export function PricesPage() {
 
         {detail && detail.availableCrops.length > 0 && (
           <div>
-            <h2 className="text-base font-bold text-[#132a1e] mb-3">
+            <h2 className="text-base font-bold text-[#2b1d14] mb-3">
               {t('pricesSelectCrop')} ({detail.availableCrops.length})
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2.5">
@@ -403,7 +403,7 @@ export function PricesPage() {
                     className={`min-h-[44px] px-3 py-2 rounded-2xl text-sm font-bold border text-left truncate transition-colors ${
                       active
                         ? 'bg-green-700 text-white border-green-700'
-                        : 'bg-[#f6f9f6] text-[#132a1e] border-emerald-950/12 hover:bg-[#edf3ed]'
+                        : 'bg-[#faf6f0] text-[#2b1d14] border-emerald-950/12 hover:bg-[#f3ece3]'
                     }`}
                   >
                     {label}
@@ -418,7 +418,7 @@ export function PricesPage() {
           <div>
             <div className="flex items-center gap-2 mb-2.5">
               <MapPin className="w-4 h-4 text-green-700 shrink-0" aria-hidden="true" />
-              <h2 className="text-base font-bold text-[#132a1e]">{t('pricesSelectMandi')}</h2>
+              <h2 className="text-base font-bold text-[#2b1d14]">{t('pricesSelectMandi')}</h2>
             </div>
             <div className="flex flex-wrap gap-2.5">
               {detail.availableMarkets.map((mkt) => {
@@ -430,8 +430,8 @@ export function PricesPage() {
                     onClick={() => setSelectedMarket(mkt)}
                     className={`min-h-[44px] px-4 py-2 rounded-2xl text-sm font-bold border transition-colors ${
                       active
-                        ? 'bg-[#edf3ed] border-green-700 text-green-900'
-                        : 'bg-[#f6f9f6] border-emerald-950/12 text-[#132a1e] hover:bg-[#edf3ed]'
+                        ? 'bg-[#f3ece3] border-green-700 text-green-900'
+                        : 'bg-[#faf6f0] border-emerald-950/12 text-[#2b1d14] hover:bg-[#f3ece3]'
                     }`}
                   >
                     {mkt}
@@ -444,7 +444,7 @@ export function PricesPage() {
       </section>
 
       {loading && !detail ? (
-        <div className="bg-white rounded-3xl border border-emerald-950/10 p-8 text-center text-base text-[#436050]">
+        <div className="bg-white rounded-3xl border border-emerald-950/10 p-8 text-center text-base text-[#6b5444]">
           {t('loadingData')}
         </div>
       ) : (
@@ -471,10 +471,10 @@ export function PricesPage() {
               <section className="lg:col-span-5 bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 flex flex-col justify-between gap-5">
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-[#436050]">
+                    <span className="text-sm font-bold text-[#6b5444]">
                       {displayCropTitle} · {detail.selectedMarket}
                     </span>
-                    <span className="text-xs font-semibold text-[#436050]">
+                    <span className="text-xs font-semibold text-[#6b5444]">
                       {detail.isAiEstimate
                         ? t('pricesAiEstimateLabel')
                         : detail.isSampleData
@@ -484,19 +484,19 @@ export function PricesPage() {
                   </div>
 
                   <div className="mt-3 flex items-baseline gap-2">
-                    <span className="text-4xl sm:text-5xl font-bold tabular-nums text-[#132a1e]">
+                    <span className="text-4xl sm:text-5xl font-bold tabular-nums text-[#2b1d14]">
                       ₹{detail.modalPricePerKg}
                     </span>
-                    <span className="text-lg font-semibold text-[#436050]">
+                    <span className="text-lg font-semibold text-[#6b5444]">
                       {t('perKg')}
                     </span>
                   </div>
 
-                  <div className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-[#436050]">
+                  <div className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-[#6b5444]">
                     <Calendar className="w-4 h-4 text-green-700 shrink-0" aria-hidden="true" />
                     <span>
                       {t('pricesDateLabel')}:{' '}
-                      <strong className="tabular-nums text-[#132a1e]">
+                      <strong className="tabular-nums text-[#2b1d14]">
                         {detail.priceDate}
                       </strong>
                     </span>
@@ -504,15 +504,15 @@ export function PricesPage() {
 
                   <div className="mt-4 pt-4 border-t border-emerald-950/10 grid grid-cols-2 gap-4">
                     <div>
-                      <div className="text-xs font-semibold text-[#436050]">
+                      <div className="text-xs font-semibold text-[#6b5444]">
                         {t('pricesMinMaxRange')}
                       </div>
-                      <div className="text-base font-bold tabular-nums text-[#132a1e] mt-0.5">
+                      <div className="text-base font-bold tabular-nums text-[#2b1d14] mt-0.5">
                         ₹{detail.minPricePerKg} – ₹{detail.maxPricePerKg} {t('perKg')}
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs font-semibold text-[#436050]">
+                      <div className="text-xs font-semibold text-[#6b5444]">
                         {t('pricesTodayRate')}
                       </div>
                       <div
@@ -521,7 +521,7 @@ export function PricesPage() {
                             ? 'text-green-700'
                             : detail.trend === 'falling'
                               ? 'text-amber-700'
-                              : 'text-[#436050]'
+                              : 'text-[#6b5444]'
                         }`}
                       >
                         {detail.trend === 'rising' && (
@@ -555,7 +555,7 @@ export function PricesPage() {
                   <div
                     className={`p-4 rounded-2xl border ${
                       detail.sellSuggestion === 'sell_now'
-                        ? 'bg-[#edf3ed] border-green-700/25 text-[#132a1e]'
+                        ? 'bg-[#f3ece3] border-green-700/25 text-[#2b1d14]'
                         : 'bg-amber-50 border-amber-300 text-amber-950'
                     }`}
                   >
@@ -580,10 +580,10 @@ export function PricesPage() {
 
               <section className="lg:col-span-7 bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 flex flex-col justify-between">
                 <div className="flex items-center justify-between gap-2 mb-3">
-                  <h2 className="text-lg sm:text-xl font-bold text-[#132a1e]">
+                  <h2 className="text-lg sm:text-xl font-bold text-[#2b1d14]">
                     {t('prices30DayChartTitle')}
                   </h2>
-                  <span className="text-xs font-semibold text-[#436050] tabular-nums">
+                  <span className="text-xs font-semibold text-[#6b5444] tabular-nums">
                     {displayCropTitle} · {detail.priceDate}
                   </span>
                 </div>
@@ -596,11 +596,11 @@ export function PricesPage() {
                 />
 
                 <div className="mt-4 pt-3 border-t border-emerald-950/10 flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[#edf3ed] text-green-700 flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-xl bg-[#f3ece3] text-green-700 flex items-center justify-center shrink-0">
                     <IndianRupee className="w-5 h-5" aria-hidden="true" />
                   </div>
-                  <p className="text-sm text-[#436050] leading-relaxed">
-                    <strong className="text-[#132a1e]">{t('pricesProfitTipTitle')}: </strong>
+                  <p className="text-sm text-[#6b5444] leading-relaxed">
+                    <strong className="text-[#2b1d14]">{t('pricesProfitTipTitle')}: </strong>
                     {t('pricesProfitTipBody')}
                   </p>
                 </div>
@@ -610,10 +610,10 @@ export function PricesPage() {
             {/* All 20+ Saved Vegetable Prices */}
             <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6">
               <div className="flex items-center justify-between gap-2 mb-4">
-                <h2 className="text-xl font-bold text-[#132a1e]">
+                <h2 className="text-xl font-bold text-[#2b1d14]">
                   {t('pricesOtherMandisTitle')}
                 </h2>
-                <span className="text-xs font-semibold text-[#436050]">
+                <span className="text-xs font-semibold text-[#6b5444]">
                   {allRates.every((r) => r.isSampleData)
                     ? t('sampleDataLabel')
                     : t('liveDataLabel')}
@@ -632,22 +632,22 @@ export function PricesPage() {
                       type="button"
                       onClick={() => handleSelectSavedCrop(item.cropId)}
                       className={`w-full py-4 first:pt-2 last:pb-2 px-3 -mx-3 rounded-2xl flex items-center justify-between gap-4 text-left transition-colors min-h-[64px] ${
-                        isSelected ? 'bg-[#edf3ed]' : 'hover:bg-[#f6f9f6]'
+                        isSelected ? 'bg-[#f3ece3]' : 'hover:bg-[#faf6f0]'
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="text-lg font-bold text-[#132a1e] truncate">
+                        <div className="text-lg font-bold text-[#2b1d14] truncate">
                           {label}
                         </div>
-                        <div className="text-sm text-[#436050] truncate tabular-nums">
+                        <div className="text-sm text-[#6b5444] truncate tabular-nums">
                           {item.marketName} · {item.priceDate} · ₹{item.minPricePerKg}–₹
                           {item.maxPricePerKg}
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <div className="text-xl font-bold tabular-nums text-[#132a1e]">
+                        <div className="text-xl font-bold tabular-nums text-[#2b1d14]">
                           ₹{item.pricePerKg}{' '}
-                          <span className="text-sm font-medium text-[#436050]">
+                          <span className="text-sm font-medium text-[#6b5444]">
                             {t(item.unitKey as TranslationKey)}
                           </span>
                         </div>
@@ -657,7 +657,7 @@ export function PricesPage() {
                               ? 'text-green-700'
                               : item.trend === 'down'
                                 ? 'text-amber-700'
-                                : 'text-[#436050]'
+                                : 'text-[#6b5444]'
                           }`}
                         >
                           {item.trend === 'up' && (

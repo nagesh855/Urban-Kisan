@@ -206,14 +206,14 @@ export function WeatherAlertCenter() {
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-base font-bold text-[#132a1e]">{current.title}</p>
-          <p className="mt-1 text-sm leading-6 text-[#284736]">{current.message}</p>
+          <p className="text-base font-bold text-[#2b1d14]">{current.title}</p>
+          <p className="mt-1 text-sm leading-6 text-[#4a3426]">{current.message}</p>
         </div>
         <button
           type="button"
           onClick={() => void dismiss()}
           aria-label={text.ok}
-          className="shrink-0 rounded-lg p-1 text-[#436050] hover:bg-black/5"
+          className="shrink-0 rounded-lg p-1 text-[#6b5444] hover:bg-black/5"
         >
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
@@ -233,7 +233,7 @@ export function WeatherAlertCenter() {
         <button
           type="button"
           onClick={() => void dismiss()}
-          className="rounded-xl bg-white px-3 py-1.5 text-sm font-semibold text-[#132a1e] hover:bg-gray-100"
+          className="rounded-xl bg-white px-3 py-1.5 text-sm font-semibold text-[#2b1d14] hover:bg-gray-100"
         >
           {text.ok}
           {queue.length > 1 ? ` (${queue.length - 1}+)` : ''}

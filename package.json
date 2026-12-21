@@ -11,7 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "mobile:sync": "node scripts/mobile-sync.mjs",
-    "mobile:icons": "npx capacitor-assets generate --android --iconBackgroundColor \"#15803d\" --splashBackgroundColor \"#15803d\"",
+    "mobile:icons": "npx capacitor-assets generate --android --iconBackgroundColor \"#7f5636\" --splashBackgroundColor \"#7f5636\"",
     "mobile:apk": "npm run mobile:sync && cd android && gradlew.bat assembleDebug",
     "mobile:open": "npx cap open android"
   },

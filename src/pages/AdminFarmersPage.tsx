@@ -102,14 +102,14 @@ export function AdminFarmersPage() {
       <div>
         <BackButton fallback="/admin" />
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-[#edf3ed] text-green-700 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-[#f3ece3] text-green-700 flex items-center justify-center shrink-0">
             <Users className="w-6 h-6" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#132a1e]">
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#2b1d14]">
               {t('adminFarmersTitle')}
             </h1>
-            <p className="text-base text-[#436050]">{t('adminFarmersSubtitle')}</p>
+            <p className="text-base text-[#6b5444]">{t('adminFarmersSubtitle')}</p>
           </div>
         </div>
       </div>
@@ -126,7 +126,7 @@ export function AdminFarmersPage() {
       {statusMsg && (
         <div
           role="status"
-          className="p-4 rounded-2xl bg-[#edf3ed] border border-green-700/20 text-green-900 text-base font-semibold flex items-center gap-2.5"
+          className="p-4 rounded-2xl bg-[#f3ece3] border border-green-700/20 text-green-900 text-base font-semibold flex items-center gap-2.5"
         >
           <CheckCircle2 className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
           <span>{statusMsg}</span>
@@ -137,7 +137,7 @@ export function AdminFarmersPage() {
       <section className="bg-white rounded-3xl border border-emerald-950/10 p-4 sm:p-5">
         <div className="relative">
           <Search
-            className="w-5 h-5 text-[#436050] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-5 h-5 text-[#6b5444] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <input
@@ -145,7 +145,7 @@ export function AdminFarmersPage() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('adminFarmersSearchPlaceholder')}
-            className="w-full min-h-[48px] pl-12 pr-4 py-2.5 text-base bg-[#f6f9f6] border border-emerald-950/15 rounded-2xl text-[#132a1e] focus:outline-2 focus:outline-green-700"
+            className="w-full min-h-[48px] pl-12 pr-4 py-2.5 text-base bg-[#faf6f0] border border-emerald-950/15 rounded-2xl text-[#2b1d14] focus:outline-2 focus:outline-green-700"
           />
         </div>
       </section>
@@ -153,9 +153,9 @@ export function AdminFarmersPage() {
       {/* Farmers List */}
       <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6">
         {loading ? (
-          <p className="text-base text-[#436050] py-4">{t('loadingData')}</p>
+          <p className="text-base text-[#6b5444] py-4">{t('loadingData')}</p>
         ) : filteredFarmers.length === 0 ? (
-          <p className="text-base text-[#436050] py-6 text-center">{t('adminFarmersEmpty')}</p>
+          <p className="text-base text-[#6b5444] py-6 text-center">{t('adminFarmersEmpty')}</p>
         ) : (
           <div className="divide-y divide-emerald-950/10">
             {filteredFarmers.map((farmer) => {
@@ -168,7 +168,7 @@ export function AdminFarmersPage() {
                   <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-lg font-bold text-[#132a1e]">{farmer.name}</h2>
+                        <h2 className="text-lg font-bold text-[#2b1d14]">{farmer.name}</h2>
                         <span
                           className={`text-xs font-bold ${
                             isBlocked ? 'text-red-700' : 'text-green-700'
@@ -180,7 +180,7 @@ export function AdminFarmersPage() {
                             : t('adminFarmersStatusActive')}
                         </span>
                       </div>
-                      <div className="text-sm text-[#436050] mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <div className="text-sm text-[#6b5444] mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1">
                         <span className="font-mono">{farmer.identifier}</span>
                         <span className="inline-flex items-center gap-1">
                           <MapPin className="w-4 h-4 text-green-700 shrink-0" aria-hidden="true" />
@@ -193,7 +193,7 @@ export function AdminFarmersPage() {
                       <button
                         type="button"
                         onClick={() => setExpandedId(isExpanded ? null : farmer.id)}
-                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#edf3ed] hover:bg-[#dce9dc] text-green-900 text-sm font-bold inline-flex items-center gap-1.5 transition-colors"
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#f3ece3] hover:bg-[#e8dccb] text-green-900 text-sm font-bold inline-flex items-center gap-1.5 transition-colors"
                       >
                         <span>{t('adminFarmersViewDetails')}</span>
                         {isExpanded ? (
@@ -229,12 +229,12 @@ export function AdminFarmersPage() {
                   </div>
 
                   {isExpanded && (
-                    <div className="p-4 rounded-2xl bg-[#f6f9f6] grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+                    <div className="p-4 rounded-2xl bg-[#faf6f0] grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
                       <div>
-                        <div className="text-xs font-bold text-[#436050]">
+                        <div className="text-xs font-bold text-[#6b5444]">
                           {t('adminColLanguage')}
                         </div>
-                        <div className="font-bold text-[#132a1e] mt-0.5">
+                        <div className="font-bold text-[#2b1d14] mt-0.5">
                           {farmer.preferredLanguage === 'te'
                             ? t('langTelugu')
                             : farmer.preferredLanguage === 'hi'
@@ -243,32 +243,32 @@ export function AdminFarmersPage() {
                         </div>
                       </div>
                       <div>
-                        <div className="text-xs font-bold text-[#436050]">
+                        <div className="text-xs font-bold text-[#6b5444]">
                           {t('adminFarmersTrackedLabel')}
                         </div>
-                        <div className="font-bold tabular-nums text-[#132a1e] mt-0.5">
+                        <div className="font-bold tabular-nums text-[#2b1d14] mt-0.5">
                           {farmer.cropCount}
                         </div>
                       </div>
                       <div>
-                        <div className="text-xs font-bold text-[#436050]">
+                        <div className="text-xs font-bold text-[#6b5444]">
                           {t('adminFarmersScansLabel')}
                         </div>
-                        <div className="font-bold tabular-nums text-[#132a1e] mt-0.5">
+                        <div className="font-bold tabular-nums text-[#2b1d14] mt-0.5">
                           {farmer.scanCount ?? 0}
                         </div>
                       </div>
                       <div>
-                        <div className="text-xs font-bold text-[#436050]">
+                        <div className="text-xs font-bold text-[#6b5444]">
                           {t('adminFarmersQuestionsLabel')}
                         </div>
-                        <div className="font-bold tabular-nums text-[#132a1e] mt-0.5">
+                        <div className="font-bold tabular-nums text-[#2b1d14] mt-0.5">
                           {farmer.chatCount ?? 0}
                         </div>
                       </div>
-                      <div className="col-span-2 sm:col-span-4 text-xs text-[#436050]">
+                      <div className="col-span-2 sm:col-span-4 text-xs text-[#6b5444]">
                         {t('adminFarmersJoinedLabel')}:{' '}
-                        <span className="font-semibold tabular-nums text-[#132a1e]">
+                        <span className="font-semibold tabular-nums text-[#2b1d14]">
                           {formatDate(farmer.createdAt)}
                         </span>{' '}
                         · {farmer.isPlaceholder ? t('adminSampleTag') : t('adminRegisteredTag')}

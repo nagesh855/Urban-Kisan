@@ -123,7 +123,7 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
       {statusBanner && (
         <div
           role="status"
-          className="p-4 rounded-2xl bg-[#edf3ed] border border-green-700/20 text-green-900 text-base font-semibold flex items-center justify-between gap-3"
+          className="p-4 rounded-2xl bg-[#f3ece3] border border-green-700/20 text-green-900 text-base font-semibold flex items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
@@ -159,19 +159,19 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
       {/* Greeting Banner */}
       <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <p className="text-sm font-semibold text-[#436050]">
+          <p className="text-sm font-semibold text-[#6b5444]">
             {user?.location || weather?.location || 'India'}
           </p>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#132a1e] mt-0.5">
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#2b1d14] mt-0.5">
             {t('greetingPrefix')} {user?.name}
           </h1>
-          <p className="text-base text-[#436050] mt-1">{t('dashboardSubtitle')}</p>
+          <p className="text-base text-[#6b5444] mt-1">{t('dashboardSubtitle')}</p>
         </div>
 
         <button
           type="button"
           onClick={() => navigate('/weather')}
-          className="self-start sm:self-auto min-h-[56px] px-5 py-3 rounded-2xl bg-[#edf3ed] hover:bg-[#dfeadd] text-[#132a1e] flex items-center gap-3 transition-colors"
+          className="self-start sm:self-auto min-h-[56px] px-5 py-3 rounded-2xl bg-[#f3ece3] hover:bg-[#eadfce] text-[#2b1d14] flex items-center gap-3 transition-colors"
         >
           {weather?.conditionKey === 'rain' || weather?.conditionKey === 'lightRain' ? (
             <CloudRain className="w-7 h-7 text-green-700 shrink-0" aria-hidden="true" />
@@ -184,7 +184,7 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
             <div className="text-xl font-bold tabular-nums leading-none">
               {weather ? `${weather.tempC}°C` : '--°C'}
             </div>
-            <div className="text-xs font-semibold text-[#436050] mt-1">
+            <div className="text-xs font-semibold text-[#6b5444] mt-1">
               {weather ? t(weather.conditionKey as TranslationKey) : t('cardWeatherTitle')}
             </div>
           </div>
@@ -195,7 +195,7 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
       <section aria-labelledby="quick-actions-heading">
         <h2
           id="quick-actions-heading"
-          className="text-lg font-bold text-[#132a1e] mb-3 px-1"
+          className="text-lg font-bold text-[#2b1d14] mb-3 px-1"
         >
           {t('quickActionsHeading')}
         </h2>
@@ -214,9 +214,9 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
           <button
             type="button"
             onClick={() => navigate('/sow')}
-            className="min-h-[84px] p-5 rounded-2xl bg-white hover:bg-[#edf3ed] active:scale-[0.99] border border-emerald-950/12 text-[#132a1e] flex items-center gap-4 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
+            className="min-h-[84px] p-5 rounded-2xl bg-white hover:bg-[#f3ece3] active:scale-[0.99] border border-emerald-950/12 text-[#2b1d14] flex items-center gap-4 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
           >
-            <div className="w-12 h-12 rounded-xl bg-[#edf3ed] flex items-center justify-center text-green-700 shrink-0">
+            <div className="w-12 h-12 rounded-xl bg-[#f3ece3] flex items-center justify-center text-green-700 shrink-0">
               <Calendar className="w-7 h-7" aria-hidden="true" />
             </div>
             <span className="text-lg font-bold leading-snug">{t('actionBestSow')}</span>
@@ -225,9 +225,9 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
           <button
             type="button"
             onClick={() => navigate('/sell-profit')}
-            className="min-h-[84px] p-5 rounded-2xl bg-white hover:bg-[#edf3ed] active:scale-[0.99] border border-emerald-950/12 text-[#132a1e] flex items-center gap-4 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
+            className="min-h-[84px] p-5 rounded-2xl bg-white hover:bg-[#f3ece3] active:scale-[0.99] border border-emerald-950/12 text-[#2b1d14] flex items-center gap-4 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
           >
-            <div className="w-12 h-12 rounded-xl bg-[#edf3ed] flex items-center justify-center text-green-700 shrink-0">
+            <div className="w-12 h-12 rounded-xl bg-[#f3ece3] flex items-center justify-center text-green-700 shrink-0">
               <TrendingUp className="w-7 h-7" aria-hidden="true" />
             </div>
             <span className="text-lg font-bold leading-snug">{t('actionSellProfit')}</span>
@@ -236,9 +236,9 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
           <button
             type="button"
             onClick={() => navigate('/crops')}
-            className="min-h-[84px] p-5 rounded-2xl bg-white hover:bg-[#edf3ed] active:scale-[0.99] border border-emerald-950/12 text-[#132a1e] flex items-center gap-4 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
+            className="min-h-[84px] p-5 rounded-2xl bg-white hover:bg-[#f3ece3] active:scale-[0.99] border border-emerald-950/12 text-[#2b1d14] flex items-center gap-4 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
           >
-            <div className="w-12 h-12 rounded-xl bg-[#edf3ed] flex items-center justify-center text-green-700 shrink-0">
+            <div className="w-12 h-12 rounded-xl bg-[#f3ece3] flex items-center justify-center text-green-700 shrink-0">
               <BookOpen className="w-7 h-7" aria-hidden="true" />
             </div>
             <span className="text-lg font-bold leading-snug">{t('actionCropsGuide')}</span>
@@ -252,17 +252,17 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
         <button
           type="button"
           onClick={() => navigate('/weather')}
-          className="w-full text-left bg-white hover:bg-[#fafcfa] hover:border-green-700/35 active:scale-[0.995] rounded-3xl border border-emerald-950/10 p-5 sm:p-6 flex flex-col justify-between transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
+          className="w-full text-left bg-white hover:bg-[#fdfaf5] hover:border-green-700/35 active:scale-[0.995] rounded-3xl border border-emerald-950/10 p-5 sm:p-6 flex flex-col justify-between transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
         >
           <div className="w-full">
             <div className="flex items-center justify-between gap-3 mb-4">
               <div className="flex items-center gap-2.5">
                 <CloudSun className="w-6 h-6 text-green-700 shrink-0" aria-hidden="true" />
-                <h2 className="text-xl font-bold text-[#132a1e]">
+                <h2 className="text-xl font-bold text-[#2b1d14]">
                   {t('cardWeatherTitle')}
                 </h2>
               </div>
-              <span className="min-h-[40px] px-3 py-2 rounded-xl text-sm font-bold text-green-800 bg-[#edf3ed] flex items-center gap-1 whitespace-nowrap">
+              <span className="min-h-[40px] px-3 py-2 rounded-xl text-sm font-bold text-green-800 bg-[#f3ece3] flex items-center gap-1 whitespace-nowrap">
                 <span>{t('openDetails')}</span>
                 <ChevronRight className="w-4 h-4" aria-hidden="true" />
               </span>
@@ -272,10 +272,10 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
               <>
                 <div className="flex items-baseline justify-between gap-4 pb-4 border-b border-emerald-950/10">
                   <div>
-                    <div className="text-4xl font-bold tabular-nums text-[#132a1e]">
+                    <div className="text-4xl font-bold tabular-nums text-[#2b1d14]">
                       {weather.tempC}°C
                     </div>
-                    <p className="text-base font-medium text-[#436050] mt-1">
+                    <p className="text-base font-medium text-[#6b5444] mt-1">
                       {t(weather.conditionKey as TranslationKey)} · {t('feelsLikeLabel')}{' '}
                       <span className="tabular-nums">{weather.feelsLikeC}°C</span>
                     </p>
@@ -286,29 +286,29 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
                       <div className="text-base font-bold tabular-nums">
                         {weather.humidityPercent}%
                       </div>
-                      <div className="text-xs text-[#436050]">{t('humidityLabel')}</div>
+                      <div className="text-xs text-[#6b5444]">{t('humidityLabel')}</div>
                     </div>
                     <div>
                       <CloudSun className="w-5 h-5 text-green-700 mx-auto mb-1" aria-hidden="true" />
                       <div className="text-base font-bold tabular-nums">
                         {weather.rainChancePercent}%
                       </div>
-                      <div className="text-xs text-[#436050]">{t('rainLabel')}</div>
+                      <div className="text-xs text-[#6b5444]">{t('rainLabel')}</div>
                     </div>
                     <div>
                       <Wind className="w-5 h-5 text-green-700 mx-auto mb-1" aria-hidden="true" />
                       <div className="text-base font-bold tabular-nums">{weather.windKmh}</div>
-                      <div className="text-xs text-[#436050]">{t('windLabel')}</div>
+                      <div className="text-xs text-[#6b5444]">{t('windLabel')}</div>
                     </div>
                   </div>
                 </div>
 
-                <p className="mt-4 p-3.5 rounded-2xl bg-[#f6f9f6] text-base font-medium text-[#284736]">
+                <p className="mt-4 p-3.5 rounded-2xl bg-[#faf6f0] text-base font-medium text-[#4a3426]">
                   {weather.todayAdvice}
                 </p>
               </>
             ) : (
-              <p className="p-4 rounded-2xl bg-[#f6f9f6] text-base font-medium text-[#436050]">
+              <p className="p-4 rounded-2xl bg-[#faf6f0] text-base font-medium text-[#6b5444]">
                 {loading ? t('weatherLoadingHint') : t('weatherUnavailableHint')}
               </p>
             )}
@@ -318,12 +318,12 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
         {/* Card 2: My Crops -> /crops */}
         <section
           onClick={() => navigate('/crops')}
-          className="bg-white hover:bg-[#fafcfa] hover:border-green-700/35 rounded-3xl border border-emerald-950/10 p-5 sm:p-6 cursor-pointer transition-all"
+          className="bg-white hover:bg-[#fdfaf5] hover:border-green-700/35 rounded-3xl border border-emerald-950/10 p-5 sm:p-6 cursor-pointer transition-all"
         >
           <div className="flex items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-2.5">
-              <Sprout className="w-6 h-6 text-green-700 shrink-0" aria-hidden="true" />
-              <h2 className="text-xl font-bold text-[#132a1e]">{t('cardCropsTitle')}</h2>
+              <Sprout className="w-6 h-6 text-leaf-700 shrink-0" aria-hidden="true" />
+              <h2 className="text-xl font-bold text-[#2b1d14]">{t('cardCropsTitle')}</h2>
             </div>
             <button
               type="button"
@@ -331,7 +331,7 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
                 e.stopPropagation();
                 navigate('/crops');
               }}
-              className="min-h-[40px] px-3 py-2 rounded-xl text-sm font-bold text-green-800 bg-[#edf3ed] hover:bg-[#dfeadd] flex items-center gap-1 whitespace-nowrap"
+              className="min-h-[40px] px-3 py-2 rounded-xl text-sm font-bold text-green-800 bg-[#f3ece3] hover:bg-[#eadfce] flex items-center gap-1 whitespace-nowrap"
             >
               <span>{t('viewAll')}</span>
               <ChevronRight className="w-4 h-4" aria-hidden="true" />
@@ -350,10 +350,10 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
                       e.stopPropagation();
                       navigate(`/crops/${item.cropGuideId}`);
                     }}
-                    className="w-full py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-3 text-left hover:bg-[#f6f9f6] rounded-xl px-2 -mx-2 transition-colors min-h-[64px]"
+                    className="w-full py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-3 text-left hover:bg-[#faf6f0] rounded-xl px-2 -mx-2 transition-colors min-h-[64px]"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="w-14 h-14 rounded-2xl bg-[#edf3ed] overflow-hidden shrink-0 flex items-center justify-center text-green-700">
+                      <div className="w-14 h-14 rounded-2xl bg-[#f3ece3] overflow-hidden shrink-0 flex items-center justify-center text-green-700">
                         {item.imageUrl ? (
                           <img
                             src={item.imageUrl}
@@ -366,24 +366,24 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
                         )}
                       </div>
                       <div className="min-w-0">
-                        <div className="text-lg font-bold text-[#132a1e] truncate">{label}</div>
+                        <div className="text-lg font-bold text-[#2b1d14] truncate">{label}</div>
                         <div className="text-sm font-medium text-green-800 tabular-nums mt-0.5">
                           {item.daysLeftToHarvest <= 0
                             ? t('cropReadyNowLabel')
                             : `${item.daysLeftToHarvest} ${t('cropDaysLeftLabel')}`}
                         </div>
                         {item.notes && (
-                          <div className="text-sm text-[#436050] truncate mt-0.5">{item.notes}</div>
+                          <div className="text-sm text-[#6b5444] truncate mt-0.5">{item.notes}</div>
                         )}
                       </div>
                     </div>
-                    <ChevronRight className="w-5 h-5 text-[#436050] shrink-0" aria-hidden="true" />
+                    <ChevronRight className="w-5 h-5 text-[#6b5444] shrink-0" aria-hidden="true" />
                   </button>
                 );
               })}
             </div>
           ) : crops.length === 0 ? (
-            <p className="p-4 rounded-2xl bg-[#f6f9f6] text-base font-medium text-[#436050]">
+            <p className="p-4 rounded-2xl bg-[#faf6f0] text-base font-medium text-[#6b5444]">
               {loading ? t('loadingData') : t('emptyCrops')}
             </p>
           ) : (
@@ -396,10 +396,10 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
                     e.stopPropagation();
                     navigate('/crops');
                   }}
-                  className="w-full py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-3 text-left hover:bg-[#f6f9f6] rounded-xl px-2 -mx-2 transition-colors min-h-[64px]"
+                  className="w-full py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-3 text-left hover:bg-[#faf6f0] rounded-xl px-2 -mx-2 transition-colors min-h-[64px]"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-14 h-14 rounded-2xl bg-[#edf3ed] overflow-hidden shrink-0 flex items-center justify-center text-green-700">
+                    <div className="w-14 h-14 rounded-2xl bg-[#f3ece3] overflow-hidden shrink-0 flex items-center justify-center text-green-700">
                       {crop.imageUrl ? (
                         <img
                           src={crop.imageUrl}
@@ -412,10 +412,10 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
                       )}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-lg font-bold text-[#132a1e] truncate">
+                      <div className="text-lg font-bold text-[#2b1d14] truncate">
                         {t(crop.nameKey as TranslationKey)}
                       </div>
-                      <div className="text-sm text-[#436050] truncate">
+                      <div className="text-sm text-[#6b5444] truncate">
                         {t(stageKeyToTranslation(crop.stageKey))} ·{' '}
                         <span className="tabular-nums">{crop.plantedDaysAgo}</span> {t('daysAgo')}
                       </div>
@@ -436,7 +436,7 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
                         <span className="hidden sm:inline">{t('attentionLabel')}</span>
                       </span>
                     )}
-                    <ChevronRight className="w-5 h-5 text-[#436050]" aria-hidden="true" />
+                    <ChevronRight className="w-5 h-5 text-[#6b5444]" aria-hidden="true" />
                   </div>
                 </button>
               ))}
@@ -448,14 +448,14 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
         <button
           type="button"
           onClick={() => navigate('/notifications')}
-          className="w-full text-left bg-white hover:bg-[#fafcfa] hover:border-green-700/35 active:scale-[0.995] rounded-3xl border border-emerald-950/10 p-5 sm:p-6 flex flex-col justify-start transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
+          className="w-full text-left bg-white hover:bg-[#fdfaf5] hover:border-green-700/35 active:scale-[0.995] rounded-3xl border border-emerald-950/10 p-5 sm:p-6 flex flex-col justify-start transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
         >
           <div className="w-full flex items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-2.5">
               <Bell className="w-6 h-6 text-green-700 shrink-0" aria-hidden="true" />
-              <h2 className="text-xl font-bold text-[#132a1e]">{t('cardAlertsTitle')}</h2>
+              <h2 className="text-xl font-bold text-[#2b1d14]">{t('cardAlertsTitle')}</h2>
             </div>
-            <span className="min-h-[40px] px-3 py-2 rounded-xl text-sm font-bold text-green-800 bg-[#edf3ed] flex items-center gap-1 whitespace-nowrap">
+            <span className="min-h-[40px] px-3 py-2 rounded-xl text-sm font-bold text-green-800 bg-[#f3ece3] flex items-center gap-1 whitespace-nowrap">
               <span>{t('viewAll')}</span>
               <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </span>
@@ -480,7 +480,7 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
                       className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
                         isUrgent
                           ? 'bg-amber-100 text-amber-800'
-                          : 'bg-[#edf3ed] text-green-700'
+                          : 'bg-[#f3ece3] text-green-700'
                       }`}
                     >
                       {isUrgent ? (
@@ -490,16 +490,16 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-[#436050]">
+                      <div className="text-xs font-semibold text-[#6b5444]">
                         <span className={isUrgent ? 'text-amber-800' : 'text-green-800'}>
                           {severityText}
                         </span>{' '}
                         · {t(alert.timeAgoKey as TranslationKey)}
                       </div>
-                      <div className="text-base font-bold text-[#132a1e] mt-0.5">
+                      <div className="text-base font-bold text-[#2b1d14] mt-0.5">
                         {t(alert.titleKey as TranslationKey)}
                       </div>
-                      <p className="text-sm text-[#436050] mt-0.5">
+                      <p className="text-sm text-[#6b5444] mt-0.5">
                         {t(alert.messageKey as TranslationKey)}
                       </p>
                     </div>
@@ -508,7 +508,7 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
               })}
             </div>
           ) : (
-            <p className="w-full p-4 rounded-2xl bg-[#f6f9f6] text-base font-medium text-[#436050]">
+            <p className="w-full p-4 rounded-2xl bg-[#faf6f0] text-base font-medium text-[#6b5444]">
               {loading ? t('loadingData') : t('emptyAlerts')}
             </p>
           )}
@@ -518,21 +518,21 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
         <button
           type="button"
           onClick={() => navigate('/prices')}
-          className="w-full text-left bg-white hover:bg-[#fafcfa] hover:border-green-700/35 active:scale-[0.995] rounded-3xl border border-emerald-950/10 p-5 sm:p-6 flex flex-col justify-start transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
+          className="w-full text-left bg-white hover:bg-[#fdfaf5] hover:border-green-700/35 active:scale-[0.995] rounded-3xl border border-emerald-950/10 p-5 sm:p-6 flex flex-col justify-start transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
         >
           <div className="w-full flex items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-2.5 min-w-0">
               <IndianRupee className="w-6 h-6 text-green-700 shrink-0" aria-hidden="true" />
               <div className="min-w-0">
-                <h2 className="text-xl font-bold text-[#132a1e]">{t('cardPricesTitle')}</h2>
+                <h2 className="text-xl font-bold text-[#2b1d14]">{t('cardPricesTitle')}</h2>
                 {data && (
-                  <p className="text-xs font-medium text-[#436050]">
+                  <p className="text-xs font-medium text-[#6b5444]">
                     {data.pricesAreSampleData ? t('sampleDataLabel') : t('liveDataLabel')}
                   </p>
                 )}
               </div>
             </div>
-            <span className="min-h-[40px] px-3 py-2 rounded-xl text-sm font-bold text-green-800 bg-[#edf3ed] flex items-center gap-1 whitespace-nowrap">
+            <span className="min-h-[40px] px-3 py-2 rounded-xl text-sm font-bold text-green-800 bg-[#f3ece3] flex items-center gap-1 whitespace-nowrap">
               <span>{t('viewAll')}</span>
               <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </span>
@@ -546,17 +546,17 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
                   className="w-full py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-3 min-h-[56px]"
                 >
                   <div className="min-w-0">
-                    <div className="text-base font-bold text-[#132a1e] truncate">
+                    <div className="text-base font-bold text-[#2b1d14] truncate">
                       {item.cropKey ? t(item.cropKey as TranslationKey) : item.cropName}
                     </div>
-                    <div className="text-sm text-[#436050] truncate tabular-nums">
+                    <div className="text-sm text-[#6b5444] truncate tabular-nums">
                       {item.marketName} · {item.priceDate}
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-lg font-bold tabular-nums text-[#132a1e]">
+                    <div className="text-lg font-bold tabular-nums text-[#2b1d14]">
                       ₹{item.pricePerKg}{' '}
-                      <span className="text-xs font-medium text-[#436050]">
+                      <span className="text-xs font-medium text-[#6b5444]">
                         {t(item.unitKey as TranslationKey)}
                       </span>
                     </div>
@@ -566,7 +566,7 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
                           ? 'text-green-700'
                           : item.trend === 'down'
                             ? 'text-amber-700'
-                            : 'text-[#436050]'
+                            : 'text-[#6b5444]'
                       }`}
                     >
                       {item.trend === 'up' && (
@@ -593,7 +593,7 @@ export function FarmerDashboard({ navigate }: FarmerDashboardProps) {
               ))}
             </div>
           ) : (
-            <p className="w-full p-4 rounded-2xl bg-[#f6f9f6] text-base font-medium text-[#436050]">
+            <p className="w-full p-4 rounded-2xl bg-[#faf6f0] text-base font-medium text-[#6b5444]">
               {loading ? t('loadingData') : t('emptyPrices')}
             </p>
           )}

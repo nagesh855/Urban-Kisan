@@ -146,7 +146,7 @@ export function AppShell({ children }: AppShellProps) {
   const showFloatingAskAi = isFarmer && currentRoute !== '/ask-ai';
 
   return (
-    <div className="min-h-screen bg-[#f6f9f6] text-[#132a1e] flex flex-col">
+    <div className="min-h-screen bg-[#faf6f0] text-[#2b1d14] flex flex-col">
       {/* Consistent Top Bar (shown only after login) */}
       <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-md border-b border-emerald-950/10">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 md:gap-8">
@@ -154,14 +154,14 @@ export function AppShell({ children }: AppShellProps) {
           <button
             type="button"
             onClick={handleHomeClick}
-            className="flex items-center gap-2 text-lg font-bold tracking-tight text-[#132a1e] whitespace-nowrap shrink-0 min-h-[44px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
+            className="flex items-center gap-2 text-lg font-bold tracking-tight text-[#2b1d14] whitespace-nowrap shrink-0 min-h-[44px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
           >
-            <Sprout className="w-6 h-6 text-green-700 shrink-0" aria-hidden="true" />
+            <Sprout className="w-6 h-6 text-leaf-700 shrink-0" aria-hidden="true" />
             <span>{t('brandName')}</span>
           </button>
 
           {/* Zone 2: Desktop Single-Line Navigation */}
-          <nav className="hidden md:flex items-center gap-5 text-sm font-semibold text-[#436050]">
+          <nav className="hidden md:flex items-center gap-5 text-sm font-semibold text-[#6b5444]">
             {!isFarmer ? (
               adminNavItems.map((item) => {
                 const isActive = currentRoute === item.route;
@@ -202,7 +202,7 @@ export function AppShell({ children }: AppShellProps) {
             <div
               role="group"
               aria-label={t('chooseLanguage')}
-              className="flex items-center p-1 bg-[#edf3ed] rounded-xl border border-emerald-950/10"
+              className="flex items-center p-1 bg-[#f3ece3] rounded-xl border border-emerald-950/10"
             >
               {LANG_OPTIONS.map((opt) => {
                 const active = language === opt.code;
@@ -216,7 +216,7 @@ export function AppShell({ children }: AppShellProps) {
                     className={`min-h-[36px] min-w-[36px] px-2.5 text-sm font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-green-700 ${
                       active
                         ? 'bg-green-700 text-white'
-                        : 'text-[#284736] hover:bg-white/70'
+                        : 'text-[#4a3426] hover:bg-white/70'
                     }`}
                   >
                     {opt.shortLabel}
@@ -233,7 +233,7 @@ export function AppShell({ children }: AppShellProps) {
                 className={`relative min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-green-700 ${
                   currentRoute === '/notifications'
                     ? 'bg-green-700 text-white'
-                    : 'bg-[#edf3ed] hover:bg-[#dfeadd] text-[#132a1e]'
+                    : 'bg-[#f3ece3] hover:bg-[#eadfce] text-[#2b1d14]'
                 }`}
               >
                 <Bell className="w-5 h-5" aria-hidden="true" />
@@ -249,7 +249,7 @@ export function AppShell({ children }: AppShellProps) {
               type="button"
               onClick={handleLogout}
               aria-label={t('logout')}
-              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#edf3ed] hover:bg-[#dfeadd] text-[#132a1e] text-sm font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-green-700"
+              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#f3ece3] hover:bg-[#eadfce] text-[#2b1d14] text-sm font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-green-700"
             >
               <LogOut className="w-4 h-4 text-green-800 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">{t('logout')}</span>
@@ -275,7 +275,7 @@ export function AppShell({ children }: AppShellProps) {
                   className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-sm font-bold whitespace-nowrap shrink-0 transition-colors ${
                     isActive
                       ? 'bg-green-700 text-white'
-                      : 'bg-[#edf3ed] text-[#132a1e]'
+                      : 'bg-[#f3ece3] text-[#2b1d14]'
                   }`}
                 >
                   {item.label}
@@ -311,13 +311,13 @@ export function AppShell({ children }: AppShellProps) {
             role="dialog"
             aria-modal="true"
             aria-label="UrbanKisan AI Copilot"
-            className="relative w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-3xl bg-[#f6f9f6] p-3 sm:p-5 shadow-2xl"
+            className="relative w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-3xl bg-[#faf6f0] p-3 sm:p-5 shadow-2xl"
           >
             <button
               type="button"
               onClick={() => setCopilotOpen(false)}
               aria-label="Close AI Copilot"
-              className="sticky top-0 ml-auto z-10 w-11 h-11 rounded-full bg-white border border-emerald-950/15 text-[#132a1e] flex items-center justify-center shadow"
+              className="sticky top-0 ml-auto z-10 w-11 h-11 rounded-full bg-white border border-emerald-950/15 text-[#2b1d14] flex items-center justify-center shadow"
             >
               <X className="w-5 h-5" aria-hidden="true" />
             </button>
@@ -343,7 +343,7 @@ export function AppShell({ children }: AppShellProps) {
                   onClick={() => navigate(item.route)}
                   aria-current={isActive ? 'page' : undefined}
                   className={`relative h-full min-h-[48px] flex flex-col items-center justify-center gap-0.5 px-1 transition-colors focus-visible:outline-2 focus-visible:outline-green-700 ${
-                    isActive ? 'text-green-700' : 'text-[#436050] hover:text-green-800'
+                    isActive ? 'text-green-700' : 'text-[#6b5444] hover:text-green-800'
                   }`}
                 >
                   {isActive && (

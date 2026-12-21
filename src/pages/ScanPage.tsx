@@ -309,8 +309,8 @@ export function ScanPage() {
     <div className="space-y-6">
       <div>
         <BackButton />
-        <h1 className="text-2xl sm:text-3xl font-bold text-[#132a1e]">{t('scanPageTitle')}</h1>
-        <p className="text-base text-[#436050] mt-1">{t('scanPageSubtitle')}</p>
+        <h1 className="text-2xl sm:text-3xl font-bold text-[#2b1d14]">{t('scanPageTitle')}</h1>
+        <p className="text-base text-[#6b5444] mt-1">{t('scanPageSubtitle')}</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -333,7 +333,7 @@ export function ScanPage() {
                 <button
                   type="button"
                   onClick={closeCamera}
-                  className="min-h-[52px] px-4 py-3 rounded-2xl bg-[#edf3ed] hover:bg-[#dce9dc] text-[#132a1e] text-base font-bold flex items-center justify-center gap-2"
+                  className="min-h-[52px] px-4 py-3 rounded-2xl bg-[#f3ece3] hover:bg-[#e8dccb] text-[#2b1d14] text-base font-bold flex items-center justify-center gap-2"
                 >
                   <X className="w-5 h-5 shrink-0" aria-hidden="true" />
                   <span>{label('close')}</span>
@@ -344,7 +344,7 @@ export function ScanPage() {
             <button
               type="button"
               onClick={() => void openCamera().catch(() => undefined)}
-              className="w-full min-h-[52px] px-4 py-3 rounded-2xl border-2 border-green-700 text-green-800 hover:bg-[#edf3ed] text-base font-bold flex items-center justify-center gap-2"
+              className="w-full min-h-[52px] px-4 py-3 rounded-2xl border-2 border-green-700 text-green-800 hover:bg-[#f3ece3] text-base font-bold flex items-center justify-center gap-2"
             >
               <Video className="w-5 h-5 shrink-0" aria-hidden="true" />
               <span>{label('open')}</span>
@@ -355,14 +355,14 @@ export function ScanPage() {
           )}
           {cameraOn ? null : previewUrl ? (
             <div className="space-y-4">
-              <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-[#edf3ed] border border-emerald-950/10">
+              <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-[#f3ece3] border border-emerald-950/10">
                 <img
                   src={previewUrl}
                   alt={t('scanPageTitle')}
                   className="w-full h-full object-cover"
                 />
                 {analyzing && (
-                  <div className="absolute inset-0 bg-[#0d2417]/70 flex flex-col items-center justify-center gap-3 text-white p-4 text-center">
+                  <div className="absolute inset-0 bg-[#1f140d]/70 flex flex-col items-center justify-center gap-3 text-white p-4 text-center">
                     <Loader2 className="w-10 h-10 animate-spin" aria-hidden="true" />
                     <span className="text-lg font-bold">{t('scanAnalyzing')}</span>
                   </div>
@@ -379,7 +379,7 @@ export function ScanPage() {
                   <span>{t('scanCameraBtn')}</span>
                 </button>
 
-                <label className="min-h-[52px] px-4 py-3 rounded-2xl bg-[#edf3ed] hover:bg-[#dce9dc] text-[#132a1e] text-base font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors">
+                <label className="min-h-[52px] px-4 py-3 rounded-2xl bg-[#f3ece3] hover:bg-[#e8dccb] text-[#2b1d14] text-base font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors">
                   <RotateCcw className="w-5 h-5 shrink-0" aria-hidden="true" />
                   <span>{t('scanSelectBtn')}</span>
                   <input
@@ -396,13 +396,13 @@ export function ScanPage() {
             </div>
           ) : (
             <div className="flex flex-col items-center text-center py-4">
-              <div className="w-20 h-20 rounded-3xl bg-[#edf3ed] text-green-700 flex items-center justify-center mb-4">
+              <div className="w-20 h-20 rounded-3xl bg-[#f3ece3] text-green-700 flex items-center justify-center mb-4">
                 <Camera className="w-10 h-10" aria-hidden="true" />
               </div>
-              <h2 className="text-xl sm:text-2xl font-bold text-[#132a1e]">
+              <h2 className="text-xl sm:text-2xl font-bold text-[#2b1d14]">
                 {t('scanBoxTitle')}
               </h2>
-              <p className="text-base text-[#436050] mt-2 max-w-sm">{t('scanBoxHint')}</p>
+              <p className="text-base text-[#6b5444] mt-2 max-w-sm">{t('scanBoxHint')}</p>
 
               <div className="w-full mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
@@ -414,7 +414,7 @@ export function ScanPage() {
                   <span>{t('scanCameraBtn')}</span>
                 </button>
 
-                <label className="min-h-[56px] px-5 py-3.5 rounded-2xl bg-[#edf3ed] hover:bg-[#dce9dc] text-[#132a1e] text-base font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors">
+                <label className="min-h-[56px] px-5 py-3.5 rounded-2xl bg-[#f3ece3] hover:bg-[#e8dccb] text-[#2b1d14] text-base font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors">
                   <Upload className="w-5 h-5 shrink-0" aria-hidden="true" />
                   <span>{t('scanSelectBtn')}</span>
                   <input
@@ -431,7 +431,7 @@ export function ScanPage() {
             </div>
           )}
 
-          <ul className="space-y-2 text-sm sm:text-base text-[#436050] border-t border-emerald-950/10 pt-4 list-disc pl-5">
+          <ul className="space-y-2 text-sm sm:text-base text-[#6b5444] border-t border-emerald-950/10 pt-4 list-disc pl-5">
             <li>{t('scanTip1')}</li>
             <li>{t('scanTip2')}</li>
           </ul>
@@ -477,8 +477,8 @@ export function ScanPage() {
               {/* Header + Listen Button */}
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-emerald-950/10">
                 <div>
-                  <div className="text-sm font-semibold text-[#436050]">
-                    {t('scanResultCrop')}: <span className="text-[#132a1e] font-bold">{activeResult.crop}</span>
+                  <div className="text-sm font-semibold text-[#6b5444]">
+                    {t('scanResultCrop')}: <span className="text-[#2b1d14] font-bold">{activeResult.crop}</span>
                     {' · '}
                     {t('scanResultSeverity')}:{' '}
                     <span
@@ -487,7 +487,7 @@ export function ScanPage() {
                           ? 'text-red-700'
                           : activeResult.severity === 'medium'
                             ? 'text-amber-700'
-                            : 'text-green-700'
+                            : 'text-leaf-700'
                       }`}
                     >
                       {activeResult.severity === 'high' ? (
@@ -502,7 +502,7 @@ export function ScanPage() {
                           : t('severityLow')}
                     </span>
                   </div>
-                  <h2 className="text-2xl font-bold text-[#132a1e] mt-1">
+                  <h2 className="text-2xl font-bold text-[#2b1d14] mt-1">
                     {activeResult.problem}
                   </h2>
                 </div>
@@ -532,23 +532,23 @@ export function ScanPage() {
 
               {/* 1. What is wrong */}
               <div className="space-y-1.5">
-                <h3 className="text-lg font-bold text-[#132a1e]">{t('scanSectionWrong')}</h3>
-                <p className="text-base text-[#284736] leading-relaxed">{activeResult.problem}</p>
+                <h3 className="text-lg font-bold text-[#2b1d14]">{t('scanSectionWrong')}</h3>
+                <p className="text-base text-[#4a3426] leading-relaxed">{activeResult.problem}</p>
               </div>
 
               {/* 2. Why it happened */}
               <div className="space-y-1.5">
-                <h3 className="text-lg font-bold text-[#132a1e]">{t('scanSectionWhy')}</h3>
-                <p className="text-base text-[#284736] leading-relaxed">{activeResult.cause}</p>
+                <h3 className="text-lg font-bold text-[#2b1d14]">{t('scanSectionWhy')}</h3>
+                <p className="text-base text-[#4a3426] leading-relaxed">{activeResult.cause}</p>
               </div>
 
               {/* 3. How to remove it (Organic First) */}
-              <div className="space-y-2.5 bg-[#f6f9f6] rounded-2xl p-4 sm:p-5 border border-emerald-950/10">
+              <div className="space-y-2.5 bg-[#faf6f0] rounded-2xl p-4 sm:p-5 border border-emerald-950/10">
                 <div className="flex items-center gap-2 text-green-800">
                   <Leaf className="w-5 h-5 shrink-0" aria-hidden="true" />
                   <h3 className="text-lg font-bold">{t('scanSectionOrganic')}</h3>
                 </div>
-                <ul className="space-y-2 text-base text-[#132a1e] list-disc pl-5">
+                <ul className="space-y-2 text-base text-[#2b1d14] list-disc pl-5">
                   {activeResult.organic_treatment.map((step, index) => (
                     <li key={index}>{step}</li>
                   ))}
@@ -557,21 +557,21 @@ export function ScanPage() {
 
               {/* 4. Medicines */}
               <div className="space-y-3">
-                <div className="flex items-center gap-2 text-[#132a1e]">
+                <div className="flex items-center gap-2 text-[#2b1d14]">
                   <FlaskConical className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
                   <h3 className="text-lg font-bold">{t('scanSectionMedicines')}</h3>
                 </div>
                 {activeResult.chemical_treatment.length === 0 ? (
-                  <p className="text-base text-[#436050]">{t('scanNoMedicines')}</p>
+                  <p className="text-base text-[#6b5444]">{t('scanNoMedicines')}</p>
                 ) : (
                   <div className="space-y-3">
                     {activeResult.chemical_treatment.map((med, idx) => (
                       <div
                         key={idx}
-                        className="p-4 rounded-2xl bg-[#f6f9f6] border border-emerald-950/10 space-y-1.5"
+                        className="p-4 rounded-2xl bg-[#faf6f0] border border-emerald-950/10 space-y-1.5"
                       >
-                        <div className="text-base font-bold text-[#132a1e]">{med.name}</div>
-                        <p className="text-sm sm:text-base text-[#284736]">
+                        <div className="text-base font-bold text-[#2b1d14]">{med.name}</div>
+                        <p className="text-sm sm:text-base text-[#4a3426]">
                           <span className="font-semibold">{t('scanMedicineUsage')}:</span>{' '}
                           {med.usage}
                         </p>
@@ -595,11 +595,11 @@ export function ScanPage() {
 
               {/* 5. Prevention */}
               <div className="space-y-2 pt-2 border-t border-emerald-950/10">
-                <div className="flex items-center gap-2 text-[#132a1e]">
+                <div className="flex items-center gap-2 text-[#2b1d14]">
                   <ShieldCheck className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
                   <h3 className="text-lg font-bold">{t('scanSectionPrevention')}</h3>
                 </div>
-                <ul className="space-y-2 text-base text-[#284736] list-disc pl-5">
+                <ul className="space-y-2 text-base text-[#4a3426] list-disc pl-5">
                   {activeResult.prevention.map((tip, idx) => (
                     <li key={idx}>{tip}</li>
                   ))}
@@ -612,13 +612,13 @@ export function ScanPage() {
           <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6">
             <div className="flex items-center gap-2.5 mb-4">
               <Clock className="w-5 h-5 text-green-700 shrink-0" aria-hidden="true" />
-              <h2 className="text-xl font-bold text-[#132a1e]">{t('scanHistoryTitle')}</h2>
+              <h2 className="text-xl font-bold text-[#2b1d14]">{t('scanHistoryTitle')}</h2>
             </div>
 
             {loadingHistory ? (
-              <p className="text-base text-[#436050]">{t('loadingData')}</p>
+              <p className="text-base text-[#6b5444]">{t('loadingData')}</p>
             ) : history.length === 0 ? (
-              <p className="text-base text-[#436050]">{t('scanHistoryEmpty')}</p>
+              <p className="text-base text-[#6b5444]">{t('scanHistoryEmpty')}</p>
             ) : (
               <div className="divide-y divide-emerald-950/10">
                 {history.map((item) => (
@@ -626,18 +626,18 @@ export function ScanPage() {
                     key={item.id}
                     type="button"
                     onClick={() => handleSelectHistory(item)}
-                    className="w-full py-3.5 first:pt-1 last:pb-1 flex items-center gap-4 text-left hover:bg-[#f6f9f6] rounded-xl px-2 -mx-2 transition-colors"
+                    className="w-full py-3.5 first:pt-1 last:pb-1 flex items-center gap-4 text-left hover:bg-[#faf6f0] rounded-xl px-2 -mx-2 transition-colors"
                   >
                     <img
                       src={item.imageDataUrl}
                       alt={item.result.crop}
-                      className="w-16 h-16 rounded-2xl object-cover shrink-0 bg-[#edf3ed]"
+                      className="w-16 h-16 rounded-2xl object-cover shrink-0 bg-[#f3ece3]"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-[#436050]">
+                      <div className="text-xs font-semibold text-[#6b5444]">
                         {formatDate(item.createdAt)} · {item.result.crop}
                       </div>
-                      <div className="text-base font-bold text-[#132a1e] truncate mt-0.5">
+                      <div className="text-base font-bold text-[#2b1d14] truncate mt-0.5">
                         {item.result.problem}
                       </div>
                     </div>

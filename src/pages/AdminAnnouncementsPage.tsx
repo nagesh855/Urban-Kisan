@@ -52,27 +52,27 @@ export function AdminAnnouncementsPage() {
       <div>
         <BackButton fallback="/admin" />
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-[#edf3ed] text-green-700 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-[#f3ece3] text-green-700 flex items-center justify-center shrink-0">
             <Megaphone className="w-6 h-6" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#132a1e]">
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#2b1d14]">
               {t('adminAnnouncePageTitle')}
             </h1>
-            <p className="text-base text-[#436050]">{t('adminAnnouncePageSubtitle')}</p>
+            <p className="text-base text-[#6b5444]">{t('adminAnnouncePageSubtitle')}</p>
           </div>
         </div>
       </div>
 
       <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6 max-w-3xl">
-        <h2 className="text-xl font-bold text-[#132a1e] mb-1">{t('adminAnnounceTitle')}</h2>
-        <p className="text-sm text-[#436050] mb-5">{t('adminAnnounceSubtitle')}</p>
+        <h2 className="text-xl font-bold text-[#2b1d14] mb-1">{t('adminAnnounceTitle')}</h2>
+        <p className="text-sm text-[#6b5444] mb-5">{t('adminAnnounceSubtitle')}</p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label
               htmlFor="announce-page-title"
-              className="block text-sm font-bold text-[#132a1e] mb-1.5"
+              className="block text-sm font-bold text-[#2b1d14] mb-1.5"
             >
               {t('adminAnnounceLabelTitle')}
             </label>
@@ -85,14 +85,14 @@ export function AdminAnnouncementsPage() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={t('adminAnnouncePlaceholderTitle')}
-              className="w-full min-h-[48px] px-4 py-3 rounded-2xl border border-emerald-950/15 bg-[#f6f9f6] text-base text-[#132a1e] focus:outline-2 focus:outline-green-700"
+              className="w-full min-h-[48px] px-4 py-3 rounded-2xl border border-emerald-950/15 bg-[#faf6f0] text-base text-[#2b1d14] focus:outline-2 focus:outline-green-700"
             />
           </div>
 
           <div>
             <label
               htmlFor="announce-page-msg"
-              className="block text-sm font-bold text-[#132a1e] mb-1.5"
+              className="block text-sm font-bold text-[#2b1d14] mb-1.5"
             >
               {t('adminAnnounceLabelMsg')}
             </label>
@@ -105,7 +105,7 @@ export function AdminAnnouncementsPage() {
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder={t('adminAnnouncePlaceholderMsg')}
-              className="w-full px-4 py-3 rounded-2xl border border-emerald-950/15 bg-[#f6f9f6] text-base text-[#132a1e] focus:outline-2 focus:outline-green-700"
+              className="w-full px-4 py-3 rounded-2xl border border-emerald-950/15 bg-[#faf6f0] text-base text-[#2b1d14] focus:outline-2 focus:outline-green-700"
             />
           </div>
 
@@ -118,7 +118,7 @@ export function AdminAnnouncementsPage() {
           {successMsg && (
             <div
               role="status"
-              className="p-3.5 rounded-2xl bg-[#edf3ed] text-sm font-bold text-green-800 inline-flex items-center gap-2"
+              className="p-3.5 rounded-2xl bg-[#f3ece3] text-sm font-bold text-green-800 inline-flex items-center gap-2"
             >
               <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
               <span>{successMsg}</span>

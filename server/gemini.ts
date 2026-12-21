@@ -1025,6 +1025,8 @@ export async function generateSpeechAudio(
   text: string,
   language: LanguageCode
 ): Promise<{ audioBase64: string; mimeType: string }> {
+  // Spoken as two words ("Urban Kisan"), not one garbled "UrbanKisan".
+  text = text.replace(/urban\s*kisan/gi, 'Urban Kisan');
   const ai = getGeminiClient();
   const selectedModel = 'gemini-2.5-flash-preview-tts';
 
