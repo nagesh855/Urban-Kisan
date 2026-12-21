@@ -817,7 +817,11 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
             const alternatives = Array.from(event.results[0] || [])
               .map((result) => result.transcript)
               .filter(Boolean);
-            resolve(alternatives.find((text) => isExactKisanWakeText(text)) || alternatives[0] || '');
+            resolve(
+              alternatives.find((text) => isExactKisanWakeText(text) || isKisanGreetingWakeText(text)) ||
+                alternatives[0] ||
+                ''
+            );
           };
           recognition.onerror = () => resolve('');
           recognition.onend = () => resolve('');
@@ -831,7 +835,6 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         // Cooldown after a conversation, and "కిసాన్ ఆపు" while idle, never start one.
         const coolingDown = Date.now() - lastEndedAtRef.current < WAKE_COOLDOWN_MS;
         if (
-          data.calledKisan &&
           (isExactKisanWakeText(heard) || isKisanGreetingWakeText(heard)) &&
           !coolingDown &&
           !isStopPhrase(heard) &&
