@@ -23,20 +23,18 @@ interface OtpEntry {
  * generates a random 6-digit code and returns it to the client so it can be
  * shown on screen. It is switched off automatically when NODE_ENV=production.
  */
-export function isDemoOtpMode(): boolean {
-  return (
-    process.env.OTP_MODE?.trim().toLowerCase() === 'demo' &&
-    process.env.NODE_ENV !== 'production'
-  );
+
+  export function isDemoOtpMode(): boolean {
+  return process.env.OTP_MODE?.trim().toLowerCase() === 'demo';
+}
+  
+if (isDemoOtpMode()) {
+  console.log('OTP mode: DEMO (SMS disabled)');
+} else {
+  console.log('OTP mode: SMS');
 }
 
-if (process.env.OTP_MODE?.trim().toLowerCase() === 'demo') {
-  if (process.env.NODE_ENV === 'production') {
-    console.warn('OTP_MODE=demo is ignored in production; SMS OTP is used instead.');
-  } else {
-    console.log('OTP mode: DEMO (development only, no SMS is sent).');
-  }
-}
+
 
 function hashDemoCode(code: string): string {
   return crypto.createHash('sha256').update(code).digest('hex');

@@ -79,23 +79,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const sendFarmerOtp = useCallback(
-    async (phone: string, purpose: 'login' | 'register'): Promise<string | undefined> => {
-      const res = await fetch('/api/auth/otp/send', {
+  async (
+    phone: string,
+    purpose: 'login' | 'register'
+  ): Promise<string | undefined> => {
+
+    const res = await fetch(
+      '/api/auth/otp/send',
+      {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify({ phone, purpose }),
-      });
-      const result = await readJsonResponse<{ sent?: boolean; demoOtp?: string; error?: string }>(
-        res,
-        'Could not send OTP'
-      );
-      if (!result.ok || !result.data?.sent) {
-        throw new Error(result.error || 'Could not send OTP');
       }
-      return typeof result.data.demoOtp === 'string' ? result.data.demoOtp : undefined;
-    },
-    []
-  );
+    );
+
+    const result = await readJsonResponse<{
+      sent?: boolean;
+      demoOtp?: string;
+      error?: string;
+    }>(res, 'Could not send OTP');
+
+    if (!result.ok || !result.data?.sent) {
+      throw new Error(
+        result.error || 'Could not send OTP'
+      );
+    }
+
+    return typeof result.data.demoOtp === 'string'
+      ? result.data.demoOtp
+      : undefined;
+  },
+  []
+);
 
   const registerFarmer = useCallback(
     async (payload: RegisterPayload): Promise<PublicUser> => {

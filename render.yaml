@@ -2,16 +2,62 @@ services:
   - type: web
     name: urbankisan-ai
     runtime: node
+    # Free plan: data/urbankisan.json is wiped on every deploy/restart.
+    # For persistent users/data, switch to "starter" and uncomment the disk below.
     plan: free
-    buildCommand: npm install && npm run build
+    region: singapore
+    branch: main
+    autoDeploy: true
+    # --include=dev so vite/tailwind/typescript are installed even with NODE_ENV=production
+    buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
+    # disk:
+    #   name: urbankisan-data
+    #   mountPath: /opt/render/project/src/data
+    #   sizeGB: 1
     envVars:
+      - key: NODE_VERSION
+        value: "26"
       - key: NODE_ENV
         value: production
+      - key: DISABLE_HMR
+        value: "true"
+
+      # --- Gemini AI ---
       - key: GEMINI_API_KEY
         sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
       - key: GEMINI_LIVE_MODEL
         value: gemini-3.8-live
-      - key: MONGODB_URL
+
+      # --- Auth / admin ---
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_NAME
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+
+      # --- OTP (set OTP_MODE=sms and add Fast2SMS keys for real SMS) ---
+      - key: OTP_MODE
+        value: demo
+      - key: FAST2SMS_API_KEY
+        sync: false
+      - key: FAST2SMS_OTP_ID
+        sync: false
+
+      # --- Weather ---
+      - key: OPENWEATHER_API_KEY
+        sync: false
+      - key: WEATHERAPI_KEY
+        sync: false
+
+      # --- Web push (generate once: npx web-push generate-vapid-keys) ---
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
         sync: false

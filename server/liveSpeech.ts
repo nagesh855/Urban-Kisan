@@ -79,7 +79,7 @@ export async function speakWithLive(
         model: process.env.GEMINI_LIVE_MODEL?.trim() || 'gemini-3.8-live',
         config: {
           responseModalities: [Modality.AUDIO],
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } },
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Orus' } } },
           systemInstruction: `You are a news reader for farmers. Read aloud exactly the ${LANGUAGE_NAME[language]} text the user sends, word for word, clearly and calmly. Do not add, translate, explain or answer anything. Do not read emoji.`,
         },
         callbacks: {
