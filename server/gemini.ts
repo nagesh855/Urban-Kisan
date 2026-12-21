@@ -278,22 +278,36 @@ export function getAgricultureRefusal(language: LanguageCode): string {
  return 'Sorry, I can only help with agriculture and farming-related questions. Please ask me about your crops or farming problems.';
 }
 
+const normalizeQuestion = (question: string) =>
+  question
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const UNRELATED_PATTERNS = [
+  /\b(javascript|typescript|python|java|react|angular|vue|html|css|sql|coding|programming|code|software|computer|linux|windows|api|database)\b/u,
+  /\b(movie|movies|film|cinema|celebrity|actor|actress|song|music|game|gaming|politics|political|news|election|cricket|football)\b/u,
+  /\b(general knowledge|mathematics|physics|chemistry|history|geography|biology)\b/u,
+];
+
+/**
+ * True only for clearly off-topic requests (coding, movies, politics...). Safe to run on
+ * a partial live transcript: unlike isAgricultureRelatedQuestion it never flags the
+ * opening words of a farming question ("Kisan, my ...") as unrelated.
+ */
+export function isClearlyUnrelatedQuestion(question: string): boolean {
+  const text = normalizeQuestion(question);
+  return Boolean(text) && UNRELATED_PATTERNS.some((pattern) => pattern.test(text));
+}
+
 export function isAgricultureRelatedQuestion(question: string): boolean {
- const text = question
-   .normalize('NFC')
-   .toLowerCase()
-   .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
-   .replace(/\s+/g, ' ')
-   .trim();
+ const text = normalizeQuestion(question);
 
  if (!text) return false;
 
- const unrelatedPatterns = [
-   /\b(javascript|typescript|python|java|react|angular|vue|html|css|sql|coding|programming|code|software|computer|linux|windows|api|database)\b/u,
-   /\b(movie|movies|film|cinema|celebrity|actor|actress|song|music|game|gaming|politics|political|news|election|cricket|football)\b/u,
-   /\b(general knowledge|mathematics|physics|chemistry|history|geography|biology)\b/u,
- ];
- if (unrelatedPatterns.some((pattern) => pattern.test(text))) return false;
+ if (UNRELATED_PATTERNS.some((pattern) => pattern.test(text))) return false;
 
  const agriculturePatterns = [
     /\b(agriculture|agricultural|farming|farmer|farm|crop|crops|seed|seeds|soil|fertilizer|fertiliser|nutrient|irrigation|watering|pest|pests|disease|diseases|harvest|storage|market|mandi|subsidy|loan|insurance|livestock|dairy|poultry|paddy|rice|tomato|chilli|chili|cotton|maize|sugarcane|banana|onion|wheat|weather|forecast|rain|rainfall|temperature|heat|wind|storm)\b/u,
@@ -344,7 +358,10 @@ export async function askFarmingAssistant(params: {
   mimeType?: string;
   weather?: WeatherSnapshot;
 }): Promise<string> {
-  if (!isAgricultureRelatedQuestion(params.question)) {
+  // Refuse instantly only clearly off-topic questions. A keyword allow-list wrongly
+  // refused real farming questions ("my plants are dying", "leaves turning yellow");
+  // the STRICT DOMAIN RULE in the prompt below handles everything else.
+  if (isClearlyUnrelatedQuestion(params.question)) {
     return getAgricultureRefusal(params.language);
   }
   const localAnswer = getLocalAgricultureAnswer(params.question, params.language);

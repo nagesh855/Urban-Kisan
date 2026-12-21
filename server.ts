@@ -22,7 +22,7 @@ import { startNotificationScheduler } from './server/notifications.ts';
 import { createPublicAiRouter } from './server/routes/public-ai.ts';
 import {
   getAgricultureRefusal,
-  isAgricultureRelatedQuestion,
+  isClearlyUnrelatedQuestion,
   detectFarmerQuestionLanguage,
 } from './server/gemini.ts';
 
@@ -209,6 +209,10 @@ async function startServer() {
     let voiceTurnText = '';
     let blockedVoiceTurn = false;
     console.log('Live: client connected, connecting to Gemini...');
+    // Latency diagnostics (visible in the Render logs): connect time and reply delay.
+    const connectStartedAt = Date.now();
+    let lastHeardAt = 0;
+    let firstAudioLogged = false;
     const deliveredAudioChunks = new Set<string>();
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
@@ -337,7 +341,7 @@ async function startServer() {
         },
         callbacks: {
           onopen: () => {
-            console.log('Gemini Live: session opened');
+            console.log(`Gemini Live: session opened in ${Date.now() - connectStartedAt} ms`);
             if (ws.readyState === WebSocket.OPEN) {
               ws.send(JSON.stringify({ type: 'ready' }));
             }
@@ -364,9 +368,14 @@ async function startServer() {
 
             // Send transcription pieces unchanged: their leading spaces separate the words.
             const inputText = serverContent?.inputTranscription?.text;
+            if (inputText?.trim()) lastHeardAt = Date.now();
             if (inputText?.trim()) {
               voiceTurnText = `${voiceTurnText}${inputText}`.trim();
-              if (voiceTurnText.length >= 5 && !isAgricultureRelatedQuestion(voiceTurnText)) {
+              // The transcript arrives in pieces, so only clearly off-topic requests are
+              // blocked here. A keyword allow-list would flag the opening words of every
+              // farming question ("Kisan, my ...") and throw away Gemini's real answer.
+              // The system instruction enforces the farming-only scope for the rest.
+              if (isClearlyUnrelatedQuestion(voiceTurnText)) {
                 blockedVoiceTurn = true;
               }
               ws.send(JSON.stringify({ type: 'input_text', text: inputText }));
@@ -383,6 +392,10 @@ async function startServer() {
               if (blockedVoiceTurn) continue;
               const inlineData = part.inlineData;
               if (inlineData?.data && !deliveredAudioChunks.has(inlineData.data)) {
+                if (!firstAudioLogged && lastHeardAt) {
+                  firstAudioLogged = true;
+                  console.log(`Kisan latency: first reply audio ${Date.now() - lastHeardAt} ms after the farmer's last words`);
+                }
                 deliveredAudioChunks.add(inlineData.data);
                 ws.send(JSON.stringify({
                   type: 'audio',
@@ -401,6 +414,8 @@ async function startServer() {
             }
 
             if (serverContent?.turnComplete) {
+              firstAudioLogged = false;
+              lastHeardAt = 0;
               deliveredAudioChunks.clear();
               if (blockedVoiceTurn) {
                 const language = detectFarmerQuestionLanguage(voiceTurnText);
@@ -472,7 +487,9 @@ async function startServer() {
           });
         } else if (message.type === 'text' && message.text?.trim()) {
           const text = message.text.trim();
-          if (!isAgricultureRelatedQuestion(text)) {
+          // App commands ("open camera") must reach Gemini, so only clearly
+          // off-topic text is refused here; the system instruction covers the rest.
+          if (isClearlyUnrelatedQuestion(text)) {
             const language = detectFarmerQuestionLanguage(text);
             ws.send(JSON.stringify({
               type: 'output_text',
