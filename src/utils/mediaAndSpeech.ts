@@ -1,4 +1,6 @@
 import type { LanguageCode } from '../types';
+import { isNativeApp } from '../native/platform';
+import { nativeSpeak, nativeStopSpeaking } from '../native/nativeSpeech';
 
 export function getSpeechLocale(language: LanguageCode): string {
   switch (language) {
@@ -13,6 +15,7 @@ export function getSpeechLocale(language: LanguageCode): string {
 }
 
 export function stopSpeaking(): void {
+  if (isNativeApp) nativeStopSpeaking();
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
@@ -23,6 +26,12 @@ export function speakText(
   language: LanguageCode,
   callbacks?: { onStart?: () => void; onEnd?: () => void }
 ): boolean {
+  if (isNativeApp) {
+    // Android WebView has no working speechSynthesis: use the phone's TTS engine.
+    if (!text.trim()) return false;
+    void nativeSpeak(text, language, callbacks);
+    return true;
+  }
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     return false;
   }

@@ -28,6 +28,13 @@ import {
   type ReactNode,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { isNativeApp } from '../native/platform';
+import {
+  ensureNativeSpeechPermission,
+  nativeSpeak,
+  nativeStopSpeaking,
+  startNativeWakeListener,
+} from '../native/nativeSpeech';
 import UrbanFarmingAssistant from '../components/UrbanFarmingAssistant';
 import { useAuth } from './AuthContext';
 import { useLanguage } from './LanguageContext';
@@ -346,6 +353,17 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     }
   };
   const speakWithBrowserFallback = (text: string, language: LanguageCode, onEnd?: () => void) => {
+    if (isNativeApp) {
+      // Android WebView's speechSynthesis is silent: use the phone's TTS engine.
+      void nativeSpeak(text, language, {
+        onStart: () => setVoiceState('speaking'),
+        onEnd: () => {
+          if (activeRef.current) setVoiceState('listening');
+          onEnd?.();
+        },
+      });
+      return;
+    }
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       if (activeRef.current) setVoiceState('listening');
       return;
@@ -500,6 +518,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
 
   const releaseResources = () => {
     clearSpeechFallbackTimer();
+    if (isNativeApp) nativeStopSpeaking();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -743,6 +762,38 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     setPermissionStatus('Requesting microphone permission');
     setLiveStatus('Wake word standby');
     setWakeStatus('starting');
+
+    if (isNativeApp) {
+      // Android app: the phone's speech recognizer listens for "Kisan" continuously.
+      const granted = await ensureNativeSpeechPermission();
+      if (!granted) {
+        setPermissionStatus('Microphone permission denied');
+        setLiveStatus('Wake word stopped');
+        setWakeStatus('denied');
+        return;
+      }
+      if (!wakeWantedRef.current || !mountedRef.current || activeRef.current || wakeRef.current) return;
+      const listener = startNativeWakeListener(
+        (heard) => {
+          setWakeHeard(heard);
+          stopWake();
+          const coolingDown = Date.now() - lastEndedAtRef.current < WAKE_COOLDOWN_MS;
+          if (coolingDown || isStopPhrase(heard) || activeRef.current || !enabledRef.current) {
+            window.setTimeout(() => startWakeRef.current(), 800);
+            return;
+          }
+          // Give the recognizer a moment to release the microphone for the live session.
+          window.setTimeout(() => startConversationRef.current(heard), 300);
+        },
+        (text) => setWakeHeard(text)
+      );
+      wakeRef.current = { stream: new MediaStream(), reader: { stop: listener.stop, context: null } };
+      setPermissionStatus('Microphone permission granted');
+      setLiveStatus('Waiting for “Kisan”');
+      setWakeStatus('waiting');
+      return;
+    }
+
     if (!navigator.mediaDevices?.getUserMedia) {
       setPermissionStatus('Microphone unavailable');
       setLiveStatus('Wake word unavailable');

@@ -1,8 +1,10 @@
-import { createContext, useCallback, useContext, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLanguage } from './LanguageContext';
 import type { LanguageCode, PublicUser } from '../types';
 import { readJsonResponse } from '../utils/http';
+import { isNativeApp } from '../native/platform';
+import { clearStoredSession, loadStoredSession, saveStoredSession } from '../native/sessionStore';
 
 interface RegisterPayload {
   name: string;
@@ -43,6 +45,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<PublicUser | null>(null);
   const { setLanguage } = useLanguage();
+  // In the Android app the session is kept in app-private storage so farmers stay
+  // logged in between app opens. The browser keeps the token in memory only.
+  const [sessionRestored, setSessionRestored] = useState(!isNativeApp);
+
+  useEffect(() => {
+    if (!isNativeApp) return;
+    void loadStoredSession()
+      .then((stored) => {
+        if (stored) {
+          setToken(stored.token);
+          setUser(stored.user);
+        }
+      })
+      .finally(() => setSessionRestored(true));
+  }, []);
+
+  useEffect(() => {
+    if (!isNativeApp || !sessionRestored) return;
+    if (token && user) void saveStoredSession({ token, user });
+    else void clearStoredSession();
+  }, [token, user, sessionRestored]);
 
   const logout = useCallback(() => {
     setToken(null);
@@ -222,6 +245,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     [authFetch, setLanguage, token]
   );
+
+  // Keep the native splash screen up until the saved session has been read.
+  if (!sessionRestored) return null;
 
   return (
     <AuthContext.Provider
