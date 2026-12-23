@@ -318,6 +318,16 @@ async function fromOpenWeather(latitude: number, longitude: number, key: string)
 
 // ------------------------------------------------------------------ fallback chain
 
+/**
+ * A source that answered "429 Too Many Requests" is moved to the end of the list for
+ * 30 minutes. Open-Meteo's free limit is per IP address, and on Render many apps share
+ * one, so it often refuses; trying it first every time only adds a wasted round trip.
+ */
+const RATE_LIMIT_SKIP_MS = 30 * 60 * 1000;
+const rateLimitedUntil = new Map<string, number>();
+
+const isRateLimited = (name: string) => (rateLimitedUntil.get(name) ?? 0) > Date.now();
+
 export async function fetchForecastWithFallback(latitude: number, longitude: number): Promise<ProviderResult> {
   const weatherApiKey = process.env.WEATHERAPI_KEY?.trim();
   const openWeatherKey = process.env.OPENWEATHER_API_KEY?.trim();
@@ -326,6 +336,9 @@ export async function fetchForecastWithFallback(latitude: number, longitude: num
   ];
   if (weatherApiKey) attempts.push({ name: 'WeatherAPI.com', run: () => fromWeatherApi(latitude, longitude, weatherApiKey) });
   if (openWeatherKey) attempts.push({ name: 'OpenWeather', run: () => fromOpenWeather(latitude, longitude, openWeatherKey) });
+
+  // Sources that recently refused with 429 go last (still tried if all others fail).
+  attempts.sort((a, b) => Number(isRateLimited(a.name)) - Number(isRateLimited(b.name)));
 
   const errors: string[] = [];
   for (const attempt of attempts) {
@@ -339,7 +352,12 @@ export async function fetchForecastWithFallback(latitude: number, longitude: num
       }
       return result;
     } catch (err) {
-      errors.push(`${attempt.name}: ${err instanceof Error ? err.message : String(err)}`);
+      const message = err instanceof Error ? err.message : String(err);
+      if (/\b429\b/.test(message) && !isRateLimited(attempt.name)) {
+        rateLimitedUntil.set(attempt.name, Date.now() + RATE_LIMIT_SKIP_MS);
+        console.warn(`Weather: ${attempt.name} is rate-limited (429); using the other sources first for 30 minutes.`);
+      }
+      errors.push(`${attempt.name}: ${message}`);
     }
   }
   throw new Error(`No weather source answered (${errors.join('; ')})`);
