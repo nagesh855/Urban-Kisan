@@ -13,6 +13,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { LanguageGate } from './components/LanguageChooser';
 import { VoiceAssistantProvider } from './context/VoiceAssistantContext';
+import { CommsProvider } from './context/CommsContext';
 import { AskAiPage } from './pages/AskAiPage';
 import {
   AdminLoginPage,
@@ -22,6 +23,7 @@ import {
 import { FarmerDashboard } from './pages/FarmerDashboard';
 import { LandingPage } from './pages/LandingPage';
 import type { AppRoute } from './types';
+import { homeRouteFor } from './utils/roles';
 
 // Pages load only when opened, so the first screen appears faster on slow phones and networks.
 const AdminAnalyticsPage = lazy(() => import('./pages/AdminAnalyticsPage').then((m) => ({ default: m.AdminAnalyticsPage })));
@@ -39,6 +41,9 @@ const PricesPage = lazy(() => import('./pages/PricesPage').then((m) => ({ defaul
 const ScanPage = lazy(() => import('./pages/ScanPage').then((m) => ({ default: m.ScanPage })));
 const SellProfitPage = lazy(() => import('./pages/SellProfitPage').then((m) => ({ default: m.SellProfitPage })));
 const SowAdvicePage = lazy(() => import('./pages/SowAdvicePage').then((m) => ({ default: m.SowAdvicePage })));
+const BuyerDashboard = lazy(() => import('./pages/BuyerDashboard').then((m) => ({ default: m.BuyerDashboard })));
+const MessagesPage = lazy(() => import('./pages/MessagesPage').then((m) => ({ default: m.MessagesPage })));
+const ConversationPage = lazy(() => import('./pages/ConversationPage').then((m) => ({ default: m.ConversationPage })));
 const WeatherPage = lazy(() => import('./pages/WeatherPage').then((m) => ({ default: m.WeatherPage })));
 
 function PageLoader() {
@@ -52,7 +57,7 @@ function PageLoader() {
 function PublicOnlyRoute({ children }: { children: ReactNode }) {
   const { isAuthenticated, user } = useAuth();
   if (isAuthenticated && user) {
-    return <Navigate to={user.role === 'admin' ? '/admin' : '/dashboard'} replace />;
+    return <Navigate to={homeRouteFor(user.role)} replace />;
   }
   return <>{children}</>;
 }
@@ -62,8 +67,32 @@ function ProtectedFarmerRoute({ children }: { children: ReactNode }) {
   if (!isAuthenticated || !user) {
     return <Navigate to="/login" replace />;
   }
-  if (user.role === 'admin') {
-    return <Navigate to="/admin" replace />;
+  if (user.role !== 'farmer') {
+    return <Navigate to={homeRouteFor(user.role)} replace />;
+  }
+  return <AppShell>{children}</AppShell>;
+}
+
+/** Crop buyers, agriculture traders and middlemen. */
+function ProtectedBuyerRoute({ children }: { children: ReactNode }) {
+  const { isAuthenticated, user } = useAuth();
+  if (!isAuthenticated || !user) {
+    return <Navigate to="/login" replace />;
+  }
+  if (user.role !== 'buyer') {
+    return <Navigate to={homeRouteFor(user.role)} replace />;
+  }
+  return <AppShell>{children}</AppShell>;
+}
+
+/** Chat with buyers / farmers: farmers and buyers only. */
+function ProtectedChatRoute({ children }: { children: ReactNode }) {
+  const { isAuthenticated, user } = useAuth();
+  if (!isAuthenticated || !user) {
+    return <Navigate to="/login" replace />;
+  }
+  if (user.role !== 'farmer' && user.role !== 'buyer') {
+    return <Navigate to={homeRouteFor(user.role)} replace />;
   }
   return <AppShell>{children}</AppShell>;
 }
@@ -74,7 +103,7 @@ function ProtectedAdminRoute({ children }: { children: ReactNode }) {
     return <Navigate to="/login" replace />;
   }
   if (user.role !== 'admin') {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={homeRouteFor(user.role)} replace />;
   }
   return <AppShell>{children}</AppShell>;
 }
@@ -90,7 +119,7 @@ function ScrollToTop() {
 function FallbackRoute() {
   const { isAuthenticated, user } = useAuth();
   if (isAuthenticated && user) {
-    return <Navigate to={user.role === 'admin' ? '/admin' : '/dashboard'} replace />;
+    return <Navigate to={homeRouteFor(user.role)} replace />;
   }
   return <Navigate to="/" replace />;
 }
@@ -222,6 +251,34 @@ function AppRoutes() {
           }
         />
 
+        {/* Buyer / trader / middleman */}
+        <Route
+          path="/buyer"
+          element={
+            <ProtectedBuyerRoute>
+              <BuyerDashboard />
+            </ProtectedBuyerRoute>
+          }
+        />
+
+        {/* Buyer <-> farmer chat and calls */}
+        <Route
+          path="/messages"
+          element={
+            <ProtectedChatRoute>
+              <MessagesPage />
+            </ProtectedChatRoute>
+          }
+        />
+        <Route
+          path="/messages/:id"
+          element={
+            <ProtectedChatRoute>
+              <ConversationPage />
+            </ProtectedChatRoute>
+          }
+        />
+
         {/* Protected Admin Routes */}
         <Route
           path="/admin"
@@ -295,9 +352,12 @@ export default function App() {
       <AuthProvider>
         <BrowserRouter>
           {/* Kisan voice assistant: one session for the whole app, so it can open pages. */}
-          <VoiceAssistantProvider>
-            <AppRoutes />
-          </VoiceAssistantProvider>
+          {/* Buyer <-> farmer chat socket and in-app audio calls (works on every page). */}
+          <CommsProvider>
+            <VoiceAssistantProvider>
+              <AppRoutes />
+            </VoiceAssistantProvider>
+          </CommsProvider>
         </BrowserRouter>
       </AuthProvider>
       </LanguageGate>

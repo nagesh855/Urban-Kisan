@@ -64,15 +64,33 @@ export function mapWmoCodeToCondition(
   return 'partlyCloudy';
 }
 
-async function geocodePlaceName(
-  query: string
-): Promise<{ latitude: number; longitude: number } | null> {
+interface GeocodeHit {
+  latitude: number;
+  longitude: number;
+  name: string;
+  admin1?: string;
+  admin2?: string;
+  country_code?: string;
+}
+
+const normalizePlace = (value: string | undefined) =>
+  (value || '').toLowerCase().replace(/[^a-z]/g, '');
+
+/**
+ * Finds a place (Open-Meteo / GeoNames). Indian results come first; when a state or
+ * district is known, a result inside it is preferred, so "Kothapeta, Andhra Pradesh"
+ * does not land on a Kothapeta in Telangana.
+ */
+async function geocodePlace(
+  query: string,
+  hints: { state?: string; district?: string } = {}
+): Promise<GeocodeHit | null> {
   const clean = query.trim();
   if (!clean) return null;
 
   const url = new URL('https://geocoding-api.open-meteo.com/v1/search');
   url.searchParams.set('name', clean);
-  url.searchParams.set('count', '3');
+  url.searchParams.set('count', '10');
   url.searchParams.set('language', 'en');
   url.searchParams.set('format', 'json');
 
@@ -81,17 +99,71 @@ async function geocodePlaceName(
   });
   if (!res.ok) return null;
 
-  const data = (await res.json()) as {
-    results?: Array<{ latitude: number; longitude: number; country_code?: string }>;
-  };
+  const data = (await res.json()) as { results?: GeocodeHit[] };
   if (!Array.isArray(data.results) || data.results.length === 0) return null;
 
-  const indianMatch =
-    data.results.find((r) => r.country_code === 'IN') || data.results[0];
-  return {
-    latitude: indianMatch.latitude,
-    longitude: indianMatch.longitude,
-  };
+  const indian = data.results.filter((r) => r.country_code === 'IN');
+  const pool = indian.length > 0 ? indian : data.results;
+  const state = normalizePlace(hints.state);
+  const district = normalizePlace(hints.district);
+  const inDistrict = district
+    ? pool.find((r) => normalizePlace(r.admin2).includes(district) || district.includes(normalizePlace(r.admin2) || '#'))
+    : undefined;
+  const inState = state
+    ? pool.find((r) => normalizePlace(r.admin1).includes(state) || state.includes(normalizePlace(r.admin1) || '#'))
+    : undefined;
+  return inDistrict || inState || pool[0];
+}
+
+async function geocodePlaceName(
+  query: string
+): Promise<{ latitude: number; longitude: number } | null> {
+  const hit = await geocodePlace(query);
+  return hit ? { latitude: hit.latitude, longitude: hit.longitude } : null;
+}
+
+export interface WeatherPlaceQuery {
+  /** Town or village name in English letters, e.g. "Bhimavaram". */
+  place: string;
+  district?: string;
+  state?: string;
+}
+
+/**
+ * Weather for a place the farmer named ("Guntur lo vana padutunda?"), not their saved
+ * location. Returns null when the place cannot be found. Tries the place, then the
+ * district (small villages are often missing from the gazetteer).
+ */
+export async function getWeatherForPlace(
+  query: WeatherPlaceQuery,
+  language: LanguageCode
+): Promise<WeatherSnapshot | null> {
+  const hints = { state: query.state, district: query.district };
+  let hit: GeocodeHit | null = null;
+  let label = '';
+  // "West Godāvari District" -> "West Godavari", so the name reads well aloud.
+  const plain = (value?: string) =>
+    (value || '').normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+District$/i, '').trim();
+  try {
+    hit = await geocodePlace(query.place, hints);
+    if (hit) {
+      const name = plain(hit.name);
+      const district = plain(hit.admin2);
+      label = [name, district && district !== name ? district : '', plain(hit.admin1)].filter(Boolean).join(', ');
+    } else if (query.district) {
+      hit = await geocodePlace(query.district, { state: query.state });
+      if (hit) label = `${query.place} (${[plain(hit.name), plain(hit.admin1)].filter(Boolean).join(', ')})`;
+    }
+  } catch {
+    hit = null;
+  }
+  if (!hit) return null;
+  return getWeatherByCoordinates({
+    latitude: hit.latitude,
+    longitude: hit.longitude,
+    locationLabel: label || query.place,
+    language,
+  });
 }
 
 export async function resolveFarmerCoordinates(

@@ -1,6 +1,9 @@
 export type LanguageCode = 'te' | 'en' | 'hi';
 
-export type UserRole = 'farmer' | 'admin';
+/** buyer = crop buyer, agriculture trader or middleman (see BuyerType). */
+export type UserRole = 'farmer' | 'admin' | 'buyer';
+
+export type BuyerType = 'buyer' | 'trader' | 'middleman';
 
 export interface PublicUser {
   id: string;
@@ -13,6 +16,67 @@ export interface PublicUser {
   preferredLanguage: LanguageCode;
   isBlocked?: boolean;
   createdAt: string;
+  businessName?: string;
+  buyerType?: BuyerType;
+}
+
+export type QuantityUnit = 'kg' | 'quintal' | 'ton';
+
+/** One variety of a tracked crop, with land and quantity. */
+export interface CropVarietyEntry {
+  id: string;
+  name: string;
+  landAcres?: number;
+  quantity?: number;
+  unit: QuantityUnit;
+}
+
+/** A farmer crop as buyers see it. */
+export interface MarketCropEntry {
+  myCropId: string;
+  cropGuideId: string;
+  cropName: LocalizedString;
+  iconKey: string;
+  imageUrl?: string;
+  daysLeftToHarvest: number;
+  expectedHarvestDate: string;
+  varieties: CropVarietyEntry[];
+}
+
+/** One farmer and the crops they show to buyers. */
+export interface MarketFarmerListing {
+  farmerId: string;
+  farmerName: string;
+  farmerLocation: string;
+  latitude?: number;
+  longitude?: number;
+  crops: MarketCropEntry[];
+}
+
+/** The other person in a chat. */
+export interface ChatPerson extends PublicUser {
+  online?: boolean;
+}
+
+export interface DirectMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  kind: 'text' | 'location' | 'call';
+  text?: string;
+  latitude?: number;
+  longitude?: number;
+  callStatus?: 'completed' | 'missed' | 'declined' | 'failed';
+  callDurationSec?: number;
+  createdAt: string;
+}
+
+export interface ConversationSummary {
+  id: string;
+  other?: ChatPerson;
+  lastMessage?: DirectMessage;
+  unread: number;
+  lastMessageAt: string;
 }
 
 export interface CropItem {
@@ -230,7 +294,8 @@ export type NotificationType =
   | 'sowing'
   | 'watering'
   | 'fertilizer'
-  | 'announcement';
+  | 'announcement'
+  | 'chat';
 
 export interface NotificationItem {
   id: string;
@@ -351,6 +416,10 @@ export interface FarmerMyCropItem {
   fertilizerReminderEnabled: boolean;
   lastWateringRemindedAt?: string;
   lastFertilizerRemindedAt?: string;
+  /** Varieties with land and quantity, shown to buyers. */
+  varieties?: CropVarietyEntry[];
+  /** Unset means shown to buyers. */
+  availableForSale?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -380,6 +449,9 @@ export type AppRoute =
   | '/sow'
   | '/weather'
   | '/notifications'
+  | '/buyer'
+  | '/messages'
+  | `/messages/${string}`
   | '/admin'
   | '/admin/farmers'
   | '/admin/crops'

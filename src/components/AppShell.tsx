@@ -2,10 +2,10 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   Bell,
   Camera,
-  Cpu,
   Home,
   IndianRupee,
   LogOut,
+  MessageCircle,
   Mic,
   Sprout,
   X,
@@ -13,10 +13,12 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import { isNativeApp } from '../native/platform';
 import type { AppRoute, LanguageCode } from '../types';
 import { WeatherAlertCenter } from './WeatherAlertCenter';
+import { homeRouteFor } from '../utils/roles';
 import { OfflineBanner } from './OfflineBanner';
+import { useVoiceAssistant } from '../context/VoiceAssistantContext';
+import { useComms } from '../context/CommsContext';
 
 interface AppShellProps {
   children: ReactNode;
@@ -30,11 +32,15 @@ const LANG_OPTIONS: Array<{ code: LanguageCode; shortLabel: string; ariaLabel: s
 
 export function AppShell({ children }: AppShellProps) {
   const navigate = useNavigate();
+  const { openCall } = useVoiceAssistant();
+  // "AI అడగండి" opens the Kisan call on top of the current page; other items change page.
+  const openItem = (route: AppRoute) => (route === '/ask-ai' ? openCall() : navigate(route));
   const location = useLocation();
   const currentRoute = location.pathname as AppRoute;
   const { language, t } = useLanguage();
   const { user, isAuthenticated, logout, syncLanguagePreference, authFetch } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
+  const { unreadCount: unreadMessages } = useComms();
 
   const loadUnreadCount = useCallback(async () => {
     if (!isAuthenticated || user?.role !== 'farmer') {
@@ -76,9 +82,11 @@ export function AppShell({ children }: AppShellProps) {
   }
 
   const isFarmer = user.role === 'farmer';
+  const isAdmin = user.role === 'admin';
+  // Buyers / traders / middlemen have one dashboard: no farmer or admin navigation.
 
   const handleHomeClick = () => {
-    navigate(isFarmer ? '/dashboard' : '/admin');
+    navigate(homeRouteFor(user.role));
   };
 
   const handleLogout = () => {
@@ -150,7 +158,7 @@ export function AppShell({ children }: AppShellProps) {
     <div className="min-h-screen bg-[#faf6f0] text-[#2b1d14] flex flex-col">
       {/* Consistent Top Bar (shown only after login) */}
       <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-md border-b border-emerald-950/10">
-        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 md:gap-8">
+        <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 md:gap-8">
           {/* Zone 1: Brand Wordmark */}
           <button
             type="button"
@@ -158,12 +166,17 @@ export function AppShell({ children }: AppShellProps) {
             className="flex items-center gap-2 text-lg font-bold tracking-tight text-[#2b1d14] whitespace-nowrap shrink-0 min-h-[44px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700"
           >
             <Sprout className="w-6 h-6 text-leaf-700 shrink-0" aria-hidden="true" />
-            <span>{t('brandName')}</span>
+            {/* Narrow phones: logo only, so the top bar never pushes the page wider than the screen. */}
+            <span className="hidden min-[480px]:inline">{t('brandName')}</span>
           </button>
 
           {/* Zone 2: Desktop Single-Line Navigation */}
           <nav className="hidden md:flex items-center gap-5 text-sm font-semibold text-[#6b5444]">
-            {!isFarmer ? (
+            {!isFarmer && !isAdmin ? (
+              user.businessName ? (
+                <span className="truncate max-w-[16rem] text-[#2b1d14]">{user.businessName}</span>
+              ) : null
+            ) : !isFarmer ? (
               adminNavItems.map((item) => {
                 const isActive = currentRoute === item.route;
                 return (
@@ -186,7 +199,7 @@ export function AppShell({ children }: AppShellProps) {
                   <button
                     key={item.route}
                     type="button"
-                    onClick={() => navigate(item.route)}
+                    onClick={() => openItem(item.route)}
                     className={`py-1 transition-colors whitespace-nowrap shrink-0 hover:text-green-800 ${
                       isActive ? 'text-green-700 underline underline-offset-4' : ''
                     }`}
@@ -226,19 +239,24 @@ export function AppShell({ children }: AppShellProps) {
               })}
             </div>
 
-            {isNativeApp && (
+
+            {(isFarmer || user.role === 'buyer') && (
               <button
                 type="button"
-                onClick={() => navigate('/offline-ai')}
-                aria-label="Offline AI"
-                title="Offline AI"
+                onClick={() => navigate('/messages')}
+                aria-label={`${language === 'te' ? 'సందేశాలు' : language === 'hi' ? 'संदेश' : 'Messages'}${unreadMessages ? ` (${unreadMessages})` : ''}`}
                 className={`relative min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-green-700 ${
-                  currentRoute === '/offline-ai'
+                  currentRoute.startsWith('/messages')
                     ? 'bg-green-700 text-white'
                     : 'bg-[#f3ece3] hover:bg-[#eadfce] text-[#2b1d14]'
                 }`}
               >
-                <Cpu className="w-5 h-5" aria-hidden="true" />
+                <MessageCircle className="w-5 h-5" aria-hidden="true" />
+                {unreadMessages > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-green-600 text-white text-[11px] font-bold tabular-nums flex items-center justify-center border-2 border-white">
+                    {unreadMessages > 9 ? '9+' : unreadMessages}
+                  </span>
+                )}
               </button>
             )}
 
@@ -276,7 +294,7 @@ export function AppShell({ children }: AppShellProps) {
       </header>
 
       {/* Mobile Admin Sub-Nav Strip */}
-      {!isFarmer && (
+      {isAdmin && (
         <nav
           aria-label="Admin Navigation"
           className="md:hidden bg-white border-b border-emerald-950/10 px-4 py-2 overflow-x-auto"
@@ -304,7 +322,7 @@ export function AppShell({ children }: AppShellProps) {
       )}
 
       {/* Main Content */}
-      <main className={`flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 ${isFarmer ? 'pb-28' : 'pb-12'}`}>
+      <main className={`flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 ${isFarmer ? 'pb-60' : 'pb-12'}`}>
         <OfflineBanner />
         {isFarmer && <WeatherAlertCenter />}
         {children}
@@ -326,7 +344,7 @@ export function AppShell({ children }: AppShellProps) {
                 <button
                   key={item.route}
                   type="button"
-                  onClick={() => navigate(item.route)}
+                  onClick={() => openItem(item.route)}
                   aria-current={isActive ? 'page' : undefined}
                   className={`relative h-full min-h-[48px] flex flex-col items-center justify-center gap-0.5 px-1 transition-colors focus-visible:outline-2 focus-visible:outline-green-700 ${
                     isActive ? 'text-green-700' : 'text-[#6b5444] hover:text-green-800'

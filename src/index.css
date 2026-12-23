@@ -79,3 +79,11 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Nothing may make the page wider than the phone screen (Android then shrinks the
+   visible area and cuts off the right edge: bell, menu, the Kisan face). */
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}

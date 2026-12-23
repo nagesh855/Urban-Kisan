@@ -18,6 +18,7 @@ import { useNavigate } from 'react-router-dom';
 import { BackButton } from '../components/BackButton';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { localCropName } from '../utils/cropNames';
 import type { TranslationKey } from '../i18n/translations';
 import type { DetailedMarketPriceResult, MarketPriceItem, PriceHistoryPoint } from '../types';
 
@@ -394,7 +395,7 @@ export function PricesPage() {
                 const active = !detail.isAiEstimate && detail.cropId === crop.id;
                 const label = crop.cropKey
                   ? t(crop.cropKey as TranslationKey)
-                  : crop.cropName;
+                  : localCropName(crop.cropName, language);
                 return (
                   <button
                     key={crop.id}
@@ -625,7 +626,7 @@ export function PricesPage() {
                   const isSelected = !detail.isAiEstimate && item.cropId === detail.cropId;
                   const label = item.cropKey
                     ? t(item.cropKey as TranslationKey)
-                    : item.cropName;
+                    : localCropName(item.cropName, language);
                   return (
                     <button
                       key={item.id}

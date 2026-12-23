@@ -33,6 +33,11 @@ export default defineConfig({
       '@': path.resolve(__dirname, '.'),
     },
   },
+  // Pre-bundled at start-up: the location map loads Leaflet lazily, and a dependency
+  // found only at that moment makes Vite re-optimize and reload the page mid-click.
+  optimizeDeps: {
+    include: ['leaflet'],
+  },
   server: {
     hmr: process.env.DISABLE_HMR !== 'true',
     watch: {

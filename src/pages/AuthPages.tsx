@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react';
+import type { FormEvent, KeyboardEvent, ReactNode } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -7,16 +7,53 @@ import {
   Lock,
   MapPin,
   Phone,
+  Search,
   ShieldCheck,
   Sprout,
+  Store,
   User,
 } from 'lucide-react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { BackButton } from '../components/BackButton';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import type { LanguageCode } from '../types';
-import { detectPlace } from '../utils/geoLocation';
+import type { BuyerType, LanguageCode } from '../types';
+import { homeRouteFor } from '../utils/roles';
+import { APPROXIMATE_ACCURACY_M, detectPlace, searchPlaces, type PlaceSuggestion } from '../utils/geoLocation';
+import type { MapTarget, PickedLocation } from '../components/LiveLocationMap';
+
+// Leaflet loads only when the farmer opens the map.
+const LiveLocationMap = lazy(() => import('../components/LiveLocationMap').then((m) => ({ default: m.LiveLocationMap })));
+
+const MAP_LOAD_FAILED: Record<LanguageCode, { message: string; retry: string }> = {
+  te: { message: 'మ్యాప్ లోడ్ కాలేదు. ఇంటర్నెట్ చూసి మళ్ళీ ప్రయత్నించండి.', retry: 'మళ్ళీ ప్రయత్నించు' },
+  hi: { message: 'मैप लोड नहीं हुआ। इंटरनेट जांचें और फिर कोशिश करें।', retry: 'फिर कोशिश करें' },
+  en: { message: 'The map could not load. Check the internet and try again.', retry: 'Try again' },
+};
+
+/** Shows a retry message instead of a silent failure when the map code cannot load. */
+class MapLoadBoundary extends Component<{ language: LanguageCode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.warn('[location map] could not load:', error);
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    const text = MAP_LOAD_FAILED[this.props.language] || MAP_LOAD_FAILED.en;
+    return (
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <span>⚠️ {text.message}</span>
+        {/* A failed lazy import is cached, so only a reload fetches it again. */}
+        <button type="button" onClick={() => window.location.reload()} className="rounded-xl bg-white px-3 py-1.5 font-semibold shadow">
+          {text.retry}
+        </button>
+      </div>
+    );
+  }
+}
 
 const LANG_OPTIONS: Array<{ code: LanguageCode; shortLabel: string; ariaLabel: string }> = [
   { code: 'te', shortLabel: 'తె', ariaLabel: 'Telugu' },
@@ -302,8 +339,8 @@ export function FarmerLoginPage() {
 
     setSubmitting(true);
     try {
-      await loginFarmer(flow.phone, flow.otp);
-      navigate('/dashboard', {
+      const loggedIn = await loginFarmer(flow.phone, flow.otp);
+      navigate(homeRouteFor(loggedIn.role), {
         replace: true,
         state: { statusMessage: t('loginSuccessMsg') },
       });
@@ -396,32 +433,124 @@ export function FarmerLoginPage() {
   );
 }
 
-const REGISTER_GEO_TEXT: Record<LanguageCode, { detecting: string; detected: string; failed: string; button: string }> = {
+const REGISTER_GEO_TEXT: Record<
+  LanguageCode,
+  {
+    detecting: string;
+    detected: string;
+    failed: string;
+    button: string;
+    approx: (near: string, accuracy: string) => string;
+    picked: string;
+    search: string;
+    searching: string;
+    noResults: string;
+  }
+> = {
   te: {
     detecting: 'మీ స్థానం గుర్తిస్తోంది…',
     detected: 'మీ స్థానం ఆటోమేటిక్‌గా ఎంచుకోబడింది. వాతావరణ హెచ్చరికలు ఈ స్థానానికి వస్తాయి.',
     failed: 'స్థానం గుర్తించలేకపోయాం. లొకేషన్ అనుమతి ఇవ్వండి లేదా మీ ఊరి పేరు టైప్ చేయండి.',
     button: 'నా స్థానం గుర్తించు',
+    approx: (near, accuracy) => `స్థానం సుమారుగా మాత్రమే తెలిసింది (±${accuracy}${near ? `, ${near} దగ్గర` : ''}). మీ ఊరి పేరు టైప్ చేసి జాబితా నుండి ఎంచుకోండి.`,
+    picked: 'మ్యాప్‌లో మీరు వెతికిన స్థానం చూపిస్తోంది. అవసరమైతే పిన్‌ను మీ పొలానికి లాగండి.',
+    search: 'వెతుకు',
+    searching: 'వెతుకుతోంది…',
+    noResults: 'ఈ పేరుతో స్థానం దొరకలేదు. దగ్గర్లోని పట్టణం లేదా మండలం పేరు ప్రయత్నించండి.',
   },
   hi: {
     detecting: 'आपका स्थान पता किया जा रहा है…',
     detected: 'आपका स्थान अपने आप चुना गया। मौसम चेतावनियां इसी स्थान के लिए आएंगी।',
     failed: 'स्थान नहीं मिला। लोकेशन की अनुमति दें या अपने गांव का नाम लिखें।',
     button: 'मेरा स्थान पता करें',
+    approx: (near, accuracy) => `स्थान केवल अनुमानित है (±${accuracy}${near ? `, ${near} के पास` : ''})। अपने गांव का नाम लिखें और सूची से चुनें।`,
+    picked: 'मैप पर आपकी खोजी गई जगह दिख रही है। ज़रूरत हो तो पिन को अपने खेत पर खींचें।',
+    search: 'खोजें',
+    searching: 'खोज रहे हैं…',
+    noResults: 'इस नाम से जगह नहीं मिली। पास के शहर या तहसील का नाम आज़माएं।',
   },
   en: {
     detecting: 'Detecting your location…',
     detected: 'Your location was selected automatically. Weather alerts will be for this place.',
     failed: 'Could not detect your location. Allow location access or type your village/town.',
     button: 'Detect my location',
+    approx: (near, accuracy) => `Your location is only approximate (±${accuracy}${near ? `, near ${near}` : ''}). Type your village or town and pick it from the list.`,
+    picked: 'The map shows the place you searched. Drag the pin to your exact farm if needed.',
+    search: 'Search',
+    searching: 'Searching…',
+    noResults: 'No place found with this name. Try the nearest town or mandal.',
   },
 };
+
+/** "I am a…" choice on the registration page, and the buyer-only fields. */
+const ACCOUNT_TEXT: Record<
+  LanguageCode,
+  {
+    iAm: string;
+    farmer: string;
+    buyer: string;
+    buyerTitle: string;
+    buyerSubtitle: string;
+    /** Shown when the server made a farmer account for a buyer sign-up (server not updated). */
+    notBuyer: string;
+    businessName: string;
+    businessPlaceholder: string;
+    buyerType: string;
+    types: Record<BuyerType, string>;
+  }
+> = {
+  te: {
+    iAm: 'నేను…',
+    farmer: 'రైతు',
+    buyer: 'కొనుగోలుదారు / వ్యాపారి',
+    buyerTitle: 'కొనుగోలుదారు ఖాతా సృష్టించండి',
+    buyerSubtitle: 'ఎంతమంది రైతులు ఉన్నారు, వారు ఏ పంటలు పండిస్తున్నారు, ఎంత పరిమాణం ఉందో చూడండి.',
+    notBuyer: 'సర్వర్ ఈ ఖాతాను రైతు ఖాతాగా తయారు చేసింది — సర్వర్ పాతది. సర్వర్‌ను రీస్టార్ట్ (లేదా కొత్త కోడ్ deploy) చేసి, వేరే ఫోన్ నంబర్‌తో మళ్ళీ buyer గా నమోదు చేయండి.',
+    businessName: 'వ్యాపారం / దుకాణం పేరు (ఐచ్ఛికం)',
+    businessPlaceholder: 'ఉదా. శ్రీ లక్ష్మి ట్రేడర్స్',
+    buyerType: 'మీరు ఎవరు?',
+    types: { buyer: 'పంట కొనుగోలుదారు', trader: 'వ్యవసాయ వ్యాపారి', middleman: 'మధ్యవర్తి' },
+  },
+  hi: {
+    iAm: 'मैं हूँ…',
+    farmer: 'किसान',
+    buyer: 'खरीदार / व्यापारी',
+    buyerTitle: 'खरीदार खाता बनाएं',
+    buyerSubtitle: 'कितने किसान हैं, वे कौन सी फसलें उगा रहे हैं और कितनी मात्रा है, देखें।',
+    notBuyer: 'सर्वर ने यह खाता किसान खाते के रूप में बनाया — सर्वर पुराना है। सर्वर रीस्टार्ट (या नया कोड deploy) करें और दूसरे फ़ोन नंबर से फिर खरीदार के रूप में पंजीकरण करें।',
+    businessName: 'व्यवसाय / दुकान का नाम (वैकल्पिक)',
+    businessPlaceholder: 'जैसे श्री लक्ष्मी ट्रेडर्स',
+    buyerType: 'आप कौन हैं?',
+    types: { buyer: 'फसल खरीदार', trader: 'कृषि व्यापारी', middleman: 'बिचौलिया' },
+  },
+  en: {
+    iAm: 'I am a…',
+    farmer: 'Farmer',
+    buyer: 'Buyer / Trader',
+    buyerTitle: 'Create Buyer Account',
+    buyerSubtitle: 'See how many farmers are available, which crops they grow and how much they have.',
+    notBuyer: 'The server created a farmer account instead of a buyer account, so the server is out of date. Restart the server (or deploy the new code), then register as a buyer again with another phone number.',
+    businessName: 'Business / shop name (optional)',
+    businessPlaceholder: 'e.g. Sri Lakshmi Traders',
+    buyerType: 'You are a',
+    types: { buyer: 'Crop buyer', trader: 'Agriculture trader', middleman: 'Middleman' },
+  },
+};
+
+const formatAccuracyText = (m: number) => (m >= 1000 ? `${Math.round(m / 1000)} km` : `${m} m`);
 
 export function FarmerRegisterPage() {
   const navigate = useNavigate();
   const { language, t } = useLanguage();
-  const { registerFarmer, syncLanguagePreference } = useAuth();
+  const { registerFarmer, syncLanguagePreference, logout } = useAuth();
   const flow = useOtpFlow('register');
+  // /register?type=buyer opens the buyer / trader form directly.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const accountType: 'farmer' | 'buyer' = searchParams.get('type') === 'buyer' ? 'buyer' : 'farmer';
+  const setAccountType = (type: 'farmer' | 'buyer') => setSearchParams(type === 'buyer' ? { type: 'buyer' } : {}, { replace: true });
+  const accountText = ACCOUNT_TEXT[language] || ACCOUNT_TEXT.en;
+  const [businessName, setBusinessName] = useState('');
+  const [buyerType, setBuyerType] = useState<BuyerType>('buyer');
   const [name, setName] = useState('');
   const [location, setLocation] = useState('');
   const [preferredLanguage, setPreferredLanguage] = useState<LanguageCode>(language);
@@ -429,16 +558,122 @@ export function FarmerRegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   // Location is detected automatically from GPS; the farmer can still edit it.
   const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
-  const [geoState, setGeoState] = useState<'detecting' | 'detected' | 'failed' | 'idle'>('idle');
+  const [geoState, setGeoState] = useState<'detecting' | 'detected' | 'failed' | 'idle' | 'approx' | 'picked'>('idle');
+  const [approxInfo, setApproxInfo] = useState({ near: '', accuracy: '' });
   const geoText = REGISTER_GEO_TEXT[language] || REGISTER_GEO_TEXT.en;
+  // The live map: "Detect my location" opens it following GPS; a searched place moves it.
+  const [showMap, setShowMap] = useState(false);
+  const [followGps, setFollowGps] = useState(true);
+  const [mapTarget, setMapTarget] = useState<MapTarget | null>(null);
+  const [mapKey, setMapKey] = useState(0);
+  // Place search in the City / Locality box.
+  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [highlighted, setHighlighted] = useState(-1);
+  const [searchState, setSearchState] = useState<'idle' | 'searching' | 'none'>('idle');
+  const searchSeq = useRef(0);
+  const searchTimer = useRef<number | undefined>(undefined);
+
+  /**
+   * A GPS position: precise ones fill the field; a rough one (laptop, ±km) does not
+   * overwrite it, it only says roughly where and asks the farmer to search.
+   */
+  const applyGpsPlace = (place: { latitude: number; longitude: number; label: string; accuracyM?: number }) => {
+    if ((place.accuracyM ?? 0) > APPROXIMATE_ACCURACY_M) {
+      setApproxInfo({ near: place.label, accuracy: formatAccuracyText(place.accuracyM ?? 0) });
+      setGeoState('approx');
+      return;
+    }
+    setCoords({ latitude: place.latitude, longitude: place.longitude });
+    setLocation(place.label);
+    setGeoState('detected');
+  };
+
+  const handleMapChange = (place: PickedLocation) => {
+    if (place.source === 'gps') {
+      applyGpsPlace(place);
+      return;
+    }
+    // A dragged pin or a tap on the map is the farmer's own choice.
+    setCoords({ latitude: place.latitude, longitude: place.longitude });
+    setLocation(place.label);
+    setGeoState('picked');
+  };
+
+  const openLiveMap = () => {
+    // Pressing it again while already following restarts the map on the live position.
+    if (showMap && followGps) setMapKey((key) => key + 1);
+    setShowMap(true);
+    setFollowGps(true);
+    setMapTarget(null);
+    setSuggestions([]);
+  };
+
+  const pickSuggestion = (place: PlaceSuggestion) => {
+    window.clearTimeout(searchTimer.current);
+    searchSeq.current++;
+    setLocation(place.label);
+    setCoords({ latitude: place.latitude, longitude: place.longitude });
+    setSuggestions([]);
+    setHighlighted(-1);
+    setSearchState('idle');
+    setGeoState('picked');
+    setFollowGps(false);
+    setMapTarget({ latitude: place.latitude, longitude: place.longitude, nonce: Date.now() });
+    setShowMap(true);
+  };
+
+  const runSearch = async (text: string, thorough: boolean) => {
+    const seq = ++searchSeq.current;
+    if (text.trim().length < 3) {
+      setSuggestions([]);
+      setSearchState('idle');
+      return;
+    }
+    setSearchState('searching');
+    const results = await searchPlaces(text, thorough);
+    if (seq !== searchSeq.current) return;
+    setSuggestions(results);
+    setHighlighted(results.length ? 0 : -1);
+    setSearchState(results.length ? 'idle' : thorough ? 'none' : 'idle');
+    // An explicit search with a single answer goes straight to the map.
+    if (thorough && results.length === 1) pickSuggestion(results[0]);
+  };
+
+  const handleLocationTyping = (text: string) => {
+    setLocation(text);
+    // A typed place replaces the GPS position (the server geocodes a name left as text),
+    // and the map stops following GPS so it cannot overwrite what is being typed.
+    setCoords(null);
+    setFollowGps(false);
+    if (geoState === 'detected' || geoState === 'picked') setGeoState('idle');
+    window.clearTimeout(searchTimer.current);
+    searchTimer.current = window.setTimeout(() => void runSearch(text, false), 500);
+  };
+
+  const handleLocationKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowDown' && suggestions.length) {
+      event.preventDefault();
+      setHighlighted((index) => (index + 1) % suggestions.length);
+    } else if (event.key === 'ArrowUp' && suggestions.length) {
+      event.preventDefault();
+      setHighlighted((index) => (index <= 0 ? suggestions.length - 1 : index - 1));
+    } else if (event.key === 'Enter') {
+      // Enter searches (or picks) instead of submitting the form.
+      event.preventDefault();
+      if (suggestions.length && highlighted >= 0) pickSuggestion(suggestions[highlighted]);
+      else {
+        window.clearTimeout(searchTimer.current);
+        void runSearch(location, true);
+      }
+    } else if (event.key === 'Escape') {
+      setSuggestions([]);
+    }
+  };
 
   const detectLocation = async () => {
     setGeoState('detecting');
     try {
-      const place = await detectPlace();
-      setCoords({ latitude: place.latitude, longitude: place.longitude });
-      setLocation(place.label);
-      setGeoState('detected');
+      applyGpsPlace(await detectPlace());
     } catch {
       setGeoState('failed');
     }
@@ -479,15 +714,22 @@ export function FarmerRegisterPage() {
 
     setSubmitting(true);
     try {
-      await registerFarmer({
+      const registered = await registerFarmer({
         name: name.trim(),
         phone: flow.phone,
         otp: flow.otp,
         location: location.trim(),
         preferredLanguage,
         ...(coords ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
+        ...(accountType === 'buyer' ? { role: 'buyer' as const, businessName: businessName.trim(), buyerType } : {}),
       });
-      navigate('/dashboard', {
+      if (accountType === 'buyer' && registered.role !== 'buyer') {
+        // Never open the farmer dashboard for someone who signed up as a buyer.
+        logout();
+        setError(accountText.notBuyer);
+        return;
+      }
+      navigate(homeRouteFor(registered.role), {
         replace: true,
         state: { statusMessage: t('registerSuccessMsg') },
       });
@@ -514,17 +756,90 @@ export function FarmerRegisterPage() {
         <div className="bg-white rounded-3xl border border-emerald-950/10 p-6 sm:p-8">
         <div className="flex items-center gap-3 mb-2">
           <div className="w-11 h-11 rounded-2xl bg-[#f3ece3] flex items-center justify-center text-green-700 shrink-0">
-            <Sprout className="w-6 h-6" aria-hidden="true" />
+            {accountType === 'buyer' ? <Store className="w-6 h-6" aria-hidden="true" /> : <Sprout className="w-6 h-6" aria-hidden="true" />}
           </div>
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-[#2b1d14]">
-              {t('farmerRegisterTitle')}
+              {accountType === 'buyer' ? accountText.buyerTitle : t('farmerRegisterTitle')}
             </h1>
-            <p className="text-base text-[#6b5444]">{t('farmerRegisterSubtitle')}</p>
+            <p className="text-base text-[#6b5444]">
+              {accountType === 'buyer' ? accountText.buyerSubtitle : t('farmerRegisterSubtitle')}
+            </p>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
+          <div>
+            <span className="block text-base font-semibold text-[#2b1d14] mb-2">{accountText.iAm}</span>
+            <div role="radiogroup" aria-label={accountText.iAm} className="grid grid-cols-2 gap-3">
+              {(['farmer', 'buyer'] as const).map((type) => {
+                const active = accountType === type;
+                const Icon = type === 'farmer' ? Sprout : Store;
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    disabled={busy || flow.otpSent}
+                    onClick={() => setAccountType(type)}
+                    className={`min-h-[52px] px-3 rounded-2xl border text-base font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-70 ${
+                      active ? 'bg-green-700 border-green-700 text-white' : 'bg-[#faf6f0] border-emerald-950/15 text-[#2b1d14] hover:bg-[#f3ece3]'
+                    }`}
+                  >
+                    <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
+                    {type === 'farmer' ? accountText.farmer : accountText.buyer}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {accountType === 'buyer' && (
+            <>
+              <div>
+                <span className="block text-base font-semibold text-[#2b1d14] mb-2">{accountText.buyerType}</span>
+                <div role="radiogroup" aria-label={accountText.buyerType} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {(['buyer', 'trader', 'middleman'] as const).map((type) => (
+                    <button
+                      key={type}
+                      type="button"
+                      role="radio"
+                      aria-checked={buyerType === type}
+                      disabled={busy}
+                      onClick={() => setBuyerType(type)}
+                      className={`min-h-[44px] px-3 rounded-xl border text-sm font-bold transition-colors ${
+                        buyerType === type ? 'bg-[#66432a] border-[#66432a] text-white' : 'bg-[#faf6f0] border-emerald-950/15 text-[#2b1d14] hover:bg-[#f3ece3]'
+                      }`}
+                    >
+                      {accountText.types[type]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label htmlFor="reg-business" className="block text-base font-semibold text-[#2b1d14] mb-2">
+                  {accountText.businessName}
+                </label>
+                <div className="relative">
+                  <Store
+                    className="w-5 h-5 text-[#6b5444] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="reg-business"
+                    type="text"
+                    maxLength={100}
+                    value={businessName}
+                    disabled={busy}
+                    onChange={(e) => setBusinessName(e.target.value)}
+                    placeholder={accountText.businessPlaceholder}
+                    className={INPUT_CLASS}
+                  />
+                </div>
+              </div>
+            </>
+          )}
           <div>
             <label htmlFor="reg-name" className="block text-base font-semibold text-[#2b1d14] mb-2">
               {t('labelName')}
@@ -560,43 +875,115 @@ export function FarmerRegisterPage() {
                 id="reg-location"
                 type="text"
                 required
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={suggestions.length > 0}
+                aria-controls="reg-location-suggestions"
+                aria-activedescendant={highlighted >= 0 ? `reg-location-option-${highlighted}` : undefined}
+                autoComplete="off"
                 value={location}
                 disabled={busy}
-                onChange={(e) => {
-                  setLocation(e.target.value);
-                  // A typed place replaces the GPS position; the server geocodes the name.
-                  setCoords(null);
-                  if (geoState === 'detected') setGeoState('idle');
-                }}
+                onChange={(e) => handleLocationTyping(e.target.value)}
+                onKeyDown={handleLocationKeyDown}
+                onBlur={() => window.setTimeout(() => setSuggestions([]), 150)}
                 placeholder={geoState === 'detecting' ? geoText.detecting : t('placeholderLocation')}
-                className={INPUT_CLASS}
+                className={`${INPUT_CLASS} pr-14`}
               />
+              <button
+                type="button"
+                onClick={() => {
+                  window.clearTimeout(searchTimer.current);
+                  void runSearch(location, true);
+                }}
+                disabled={busy || location.trim().length < 3}
+                aria-label={geoText.search}
+                title={geoText.search}
+                className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#66432a] text-white hover:bg-[#7f5636] disabled:opacity-40"
+              >
+                <Search className={`h-5 w-5 ${searchState === 'searching' ? 'animate-pulse' : ''}`} aria-hidden="true" />
+              </button>
+              {suggestions.length > 0 && (
+                <ul
+                  id="reg-location-suggestions"
+                  role="listbox"
+                  className="absolute left-0 right-0 top-full z-[1100] mt-1 overflow-hidden rounded-2xl border border-emerald-950/10 bg-white shadow-lg"
+                >
+                  {suggestions.map((place, index) => (
+                    <li
+                      key={`${place.latitude},${place.longitude},${index}`}
+                      id={`reg-location-option-${index}`}
+                      role="option"
+                      aria-selected={index === highlighted}
+                      // mousedown, not click: the input's blur would close the list first.
+                      onMouseDown={(event) => {
+                        event.preventDefault();
+                        pickSuggestion(place);
+                      }}
+                      onMouseEnter={() => setHighlighted(index)}
+                      className={`flex cursor-pointer items-center gap-2 px-4 py-3 text-base text-[#2b1d14] ${
+                        index === highlighted ? 'bg-[#f3ece3]' : ''
+                      }`}
+                    >
+                      <MapPin className="h-4 w-4 shrink-0 text-[#6b5444]" aria-hidden="true" />
+                      {place.label}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
               <span
                 role="status"
                 className={
-                  geoState === 'failed' ? 'text-amber-800' : geoState === 'detected' ? 'text-green-800' : 'text-[#6b5444]'
+                  geoState === 'failed' || geoState === 'approx' || searchState === 'none'
+                    ? 'text-amber-800'
+                    : geoState === 'detected' || geoState === 'picked'
+                      ? 'text-green-800'
+                      : 'text-[#6b5444]'
                 }
               >
-                {geoState === 'detecting'
-                  ? `📍 ${geoText.detecting}`
-                  : geoState === 'detected'
-                    ? `✅ ${geoText.detected}`
-                    : geoState === 'failed'
-                      ? `⚠️ ${geoText.failed}`
-                      : ''}
+                {searchState === 'searching'
+                  ? `🔎 ${geoText.searching}`
+                  : searchState === 'none'
+                    ? `⚠️ ${geoText.noResults}`
+                    : geoState === 'detecting'
+                      ? `📍 ${geoText.detecting}`
+                      : geoState === 'detected'
+                        ? `✅ ${geoText.detected}`
+                        : geoState === 'picked'
+                          ? `✅ ${geoText.picked}`
+                          : geoState === 'approx'
+                            ? `⚠️ ${geoText.approx(approxInfo.near, approxInfo.accuracy)}`
+                            : geoState === 'failed'
+                              ? `⚠️ ${geoText.failed}`
+                              : ''}
               </span>
               <button
                 type="button"
-                onClick={() => void detectLocation()}
-                disabled={busy || geoState === 'detecting'}
+                onClick={openLiveMap}
+                disabled={busy}
+                aria-expanded={showMap}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#f3ece3] px-3 py-1.5 font-semibold text-[#2b1d14] hover:bg-[#e8dccb] disabled:opacity-60"
               >
                 <MapPin className="w-4 h-4 text-green-700" aria-hidden="true" />
                 {geoText.button}
               </button>
             </div>
+            {showMap && (
+              <MapLoadBoundary language={language}>
+                <Suspense fallback={<div className="mt-3 h-64 w-full animate-pulse rounded-2xl bg-[#f3ece3]" />}>
+                  <LiveLocationMap
+                    key={mapKey}
+                    language={language}
+                    initial={coords}
+                    follow={followGps}
+                    onFollowChange={setFollowGps}
+                    target={mapTarget}
+                    onChange={handleMapChange}
+                  />
+                </Suspense>
+              </MapLoadBoundary>
+            )}
           </div>
 
           <div>

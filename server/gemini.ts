@@ -477,6 +477,69 @@ export function getLocalAgricultureAnswer(question: string, language: LanguageCo
   return null;
 }
 
+const WEATHER_WORDS =
+  /\b(weather|forecast|rain|raining|rainfall|temperature|temp|heat|hot|cold|wind|storm|cyclone|thunder|lightning|humidity|climate|mausam|barish|baarish|vana|vaana|varsham|vatavaranam|endalu|toofan|tufan)\b|వాతావరణ|వర్ష|వాన|ఎండ|చలి|గాలి|తుఫాన|పిడుగ|ఉష్ణోగ్రత|ఉరుము|మేఘ|मौसम|बारिश|वर्षा|गर्मी|ठंड|हवा|तूफान|आंधी|बिजली|तापमान/iu;
+
+/** True when a question (or a short follow-up such as "and in Guntur?") is about weather. */
+export function isWeatherQuestion(question: string): boolean {
+  return WEATHER_WORDS.test(question.normalize('NFC'));
+}
+
+/**
+ * Finds the place a weather question is about ("విజయవాడలో రేపు వర్షం వస్తుందా?" →
+ * Vijayawada), written in English letters so it can be geocoded. Returns null when the
+ * farmer did not name a place (then their own saved location is used) or on any error.
+ */
+export async function extractWeatherPlace(params: {
+  question: string;
+  recentChat: ChatMessageRecord[];
+}): Promise<{ place: string; district?: string; state?: string } | null> {
+  const previous = params.recentChat
+    .slice(-2)
+    .map((m) => `${m.role === 'user' ? 'Farmer' : 'Assistant'}: ${m.text.slice(0, 300)}`)
+    .join('\n');
+  const asksWeather = isWeatherQuestion(params.question) || (previous !== '' && isWeatherQuestion(previous) && params.question.length < 80);
+  if (!asksWeather) return null;
+  try {
+    const response = await generateContentWithFallback(getGeminiClient(), {
+      task: 'weather-place',
+      model: PRIMARY_GEMINI_MODEL,
+      contents: `${previous ? `Previous messages:\n${previous}\n\n` : ''}Current farmer message: ${params.question}`,
+      config: {
+        systemInstruction:
+          'An Indian farmer asks about weather in Telugu, Hindi or English (any script or romanized). ' +
+          'If the CURRENT message (or, for a short follow-up like "and in Guntur?", that message) names a specific village, town, city, mandal or district for the weather, return it. ' +
+          'place: the place name spelled in English letters as on maps (e.g. "విజయవాడ" -> "Vijayawada", "భీమవరం" -> "Bhimavaram", "गुंटूर" -> "Guntur"), without suffixes like లో/में/lo. ' +
+          'district and state: in English, only if the farmer said them or you are sure; otherwise empty string. ' +
+          'If no place is named (e.g. "will it rain today?", "మా ఊరిలో", "here", "my farm"), return place as an empty string.',
+        temperature: 0,
+        maxOutputTokens: 120,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            place: { type: Type.STRING },
+            district: { type: Type.STRING },
+            state: { type: Type.STRING },
+          },
+          required: ['place'],
+        },
+      },
+    });
+    const parsed = JSON.parse(extractJsonText(response.text || '') || '{}') as { place?: string; district?: string; state?: string };
+    const place = parsed.place?.trim();
+    if (!place) return null;
+    return { place, district: parsed.district?.trim() || undefined, state: parsed.state?.trim() || undefined };
+  } catch (error) {
+    console.warn('[weather-place] could not read the place:', error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
+/** "partlyCloudy" -> "partly cloudy", so the AI never repeats a code word to the farmer. */
+const conditionWords = (key: string) =>
+  ({ sunny: 'clear/sunny', partlyCloudy: 'partly cloudy', lightRain: 'light rain', rain: 'rain' } as Record<string, string>)[key] || key;
+
 export async function askFarmingAssistant(params: {
   question: string;
   language: LanguageCode;
@@ -487,6 +550,10 @@ export async function askFarmingAssistant(params: {
   imageBase64?: string;
   mimeType?: string;
   weather?: WeatherSnapshot;
+  /** True when `weather` is for a place the farmer named in the question, not their farm. */
+  weatherIsForAskedPlace?: boolean;
+  /** A place the farmer asked about whose weather could not be found. */
+  weatherPlaceNotFound?: string;
 }): Promise<string> {
   // Refuse instantly only clearly off-topic questions. A keyword allow-list wrongly
   // refused real farming questions ("my plants are dying", "leaves turning yellow");
@@ -531,9 +598,14 @@ Farmer Name: ${params.farmerName}
 Farmer Location: ${params.farmerLocation}
 Farmer Crops: ${cropsSummary}
 ${params.weather ? `
-CURRENT VERIFIED LOCAL WEATHER (fetched ${params.weather.fetchedAt}, location ${params.weather.location}; use only these values and do not invent details):
-Temperature ${params.weather.tempC}°C, feels like ${params.weather.feelsLikeC}°C, humidity ${params.weather.humidityPercent}%, wind ${params.weather.windKmh} km/h, today's rain chance ${params.weather.rainChancePercent}%, advice: ${params.weather.todayAdvice}. Next forecast: ${params.weather.dailyForecast.slice(0, 3).map((day) => `${day.date}: ${day.minTempC}-${day.maxTempC}°C, rain ${day.rainChancePercent}%`).join('; ')}. Active farming risks: ${params.weather.risks.map((risk) => risk.message).join('; ') || 'none reported'}.
-Use this weather when it materially affects the farmer's question and answer weather questions from these facts.` : ''}
+${params.weatherIsForAskedPlace
+  ? `CURRENT VERIFIED WEATHER FOR THE PLACE THE FARMER ASKED ABOUT: ${params.weather.location} (fetched ${params.weather.fetchedAt}). The farmer asked about this place, not their own farm: name ${params.weather.location} in the answer and use only these values, do not invent details:`
+  : `CURRENT VERIFIED LOCAL WEATHER AT THE FARMER'S LOCATION (fetched ${params.weather.fetchedAt}, location ${params.weather.location}; use only these values and do not invent details):`}
+Today is ${params.weather.dailyForecast[0]?.date ?? params.weather.fetchedAt.slice(0, 10)}. Now: ${conditionWords(params.weather.conditionKey)}, temperature ${params.weather.tempC}°C, feels like ${params.weather.feelsLikeC}°C, humidity ${params.weather.humidityPercent}%, wind ${params.weather.windKmh} km/h, today's rain chance ${params.weather.rainChancePercent}%, advice: ${params.weather.todayAdvice}.
+Today's rain chance by hour (only hours of 20% or more): ${params.weather.hourlyToday.filter((h) => h.rainChancePercent >= 20).map((h) => `${h.hourLabel} ${h.rainChancePercent}%`).join(', ') || 'low all day'}.
+Daily forecast: ${params.weather.dailyForecast.slice(0, 5).map((day) => `${day.date}: ${conditionWords(day.conditionKey)}, ${day.minTempC}-${day.maxTempC}°C, rain chance ${day.rainChancePercent}%, rain ${day.rainMm} mm`).join('; ')}. Active farming risks: ${params.weather.risks.map((risk) => risk.message).join('; ') || 'none reported'}.
+Use this weather when it materially affects the farmer's question and answer weather questions from these facts. Answer exactly what was asked: if they ask about rain, give the rain chance and timing; about tomorrow or the coming days, use that day's forecast; about heat, the temperature.` : ''}
+${params.weatherPlaceNotFound ? `The farmer asked about the weather in "${params.weatherPlaceNotFound}", but that place could not be found. Say so briefly, ask for the nearest town or district name, and do not give weather for any other place as if it were ${params.weatherPlaceNotFound}.` : ''}
 
 LANGUAGE RULES:
 - Telugu is the default and primary communication language.

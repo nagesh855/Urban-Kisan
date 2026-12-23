@@ -18,6 +18,9 @@ import { createServer as createViteServer } from 'vite';
 import { initDatabase } from './server/db.ts';
 import { createAuthRouter, seedEnvAdminIfConfigured } from './server/auth.ts';
 import { createFarmerRouter } from './server/routes/farmer.ts';
+import { createBuyerRouter } from './server/routes/buyer.ts';
+import { createChatRouter } from './server/routes/chat.ts';
+import { createChatSocketHandler } from './server/chatSocket.ts';
 import { createAdminRouter } from './server/routes/admin.ts';
 import { startNotificationScheduler } from './server/notifications.ts';
 import { createPublicAiRouter } from './server/routes/public-ai.ts';
@@ -49,13 +52,13 @@ const KISAN_TOOLS: FunctionDeclaration[] = [
   {
     name: 'open_page',
     description:
-      'Open a screen of the UrbanKisan app. Use when the farmer asks to open or go to something (dashboard, weather, market prices, crops, sowing advice, sell/profit, notifications, plant scan, home, login, register).',
+      'Open a screen of the UrbanKisan app. Use whenever the farmer asks to open, go to or show a screen (home, dashboard, weather, market prices, crop guide, my crops, sowing advice, sell/profit, notifications, messages from buyers, plant scan, phone AI, login, register).',
     parameters: {
       type: Type.OBJECT,
       properties: {
         page: {
           type: Type.STRING,
-          enum: ['home', 'dashboard', 'camera_scan', 'weather', 'market_prices', 'sell_profit', 'crops', 'sowing_advice', 'notifications', 'ask_ai', 'login', 'register'],
+          enum: ['home', 'dashboard', 'camera_scan', 'weather', 'market_prices', 'sell_profit', 'crops', 'my_crops', 'sowing_advice', 'notifications', 'messages', 'ask_ai', 'offline_ai', 'login', 'register'],
           description: 'The screen to open.',
         },
       },
@@ -83,6 +86,32 @@ const KISAN_TOOLS: FunctionDeclaration[] = [
       'Go back to the previous screen inside the application. Use for "back", "వెనక్కి వెళ్లు", or "previous page".',
   },
   {
+    name: 'logout',
+    description: 'Log the farmer out of the app. Use for "logout", "log out", "లాగౌట్", "లాగౌట్ చేయి", "sign out", "लॉगआउट".',
+  },
+  {
+    name: 'scroll_page',
+    description: 'Scroll the current screen. Use for "scroll down", "కిందకి జరుపు", "పైకి", "नीचे", "go to the bottom/top".',
+    parameters: {
+      type: Type.OBJECT,
+      properties: { direction: { type: Type.STRING, enum: ['down', 'up', 'top', 'bottom'], description: 'Where to scroll.' } },
+      required: ['direction'],
+    },
+  },
+  {
+    name: 'fill_field',
+    description:
+      'Type text into a text box (or choose an option in a dropdown) on the current screen, e.g. "search lo tomato type cheyyi", "పేరు రాము అని రాయి", "quantity 30 pettu". Call list_screen_buttons first to see the text boxes if unsure.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        label: { type: Type.STRING, description: 'Label, placeholder or name of the text box; empty for the only/first box.' },
+        value: { type: Type.STRING, description: 'The text to type or the option to choose.' },
+      },
+      required: ['value'],
+    },
+  },
+  {
     name: 'press_button',
     description:
       'Press a button or link that is visible on the current screen, by its label text. Call list_screen_buttons first if unsure of the exact label.',
@@ -94,12 +123,24 @@ const KISAN_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'list_screen_buttons',
-    description: 'List the current screen and the labels of the buttons the farmer can see.',
+    description: 'List the current screen, the labels of the buttons the farmer can see and the text boxes on it.',
   },
   {
     name: 'get_weather',
     description:
-      "Get today's weather at the farmer's location: temperature, condition, humidity, wind, rain chance by hour (timing), the next days' forecast, environment (UV, air quality, wind gusts) and advance alerts for heavy rain, heat, strong wind and lightning in the next 48 hours with advice. Use it for any question about weather, rain, heat, wind, storms or lightning (పిడుగులు).",
+      "Get today's weather: temperature, condition, humidity, wind, rain chance by hour (timing), the next days' forecast, environment (UV, air quality, wind gusts) and advance alerts for heavy rain, heat, strong wind and lightning in the next 48 hours with advice. Use it for any question about weather, rain, heat, wind, storms or lightning (పిడుగులు). " +
+      'If the farmer names a village, town, city, mandal or district (for example "విజయవాడలో వర్షం వస్తుందా?", "Guntur lo repu vana", "पटना में मौसम"), pass that place so the weather is for THAT place; leave place empty for their own farm. Always say the place name from the result in the answer.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        place: {
+          type: Type.STRING,
+          description: 'The village/town/city the farmer asked about, spelled in English letters as on maps (e.g. "Vijayawada", "Bhimavaram"), without suffixes like లో / में / lo. Empty for the farmer\'s own location.',
+        },
+        district: { type: Type.STRING, description: 'District of that place in English, only if the farmer said it.' },
+        state: { type: Type.STRING, description: 'State of that place in English, only if the farmer said it or it is certain.' },
+      },
+    },
   },
   {
     name: 'get_current_time',
@@ -128,6 +169,8 @@ async function startServer() {
   app.use('/api/auth', createAuthRouter());
   app.use('/api/public-ai', createPublicAiRouter());
   app.use('/api/farmer', createFarmerRouter());
+  app.use('/api/buyer', createBuyerRouter());
+  app.use('/api/chat', createChatRouter());
   app.use('/api/admin', createAdminRouter());
 
   app.use('/api', (_req, res) => {
@@ -183,9 +226,14 @@ async function startServer() {
 
   // Public voice assistant: no login required, limited per IP to protect API quota.
   const liveConnectionsByIp = new Map<string, number>();
-  const MAX_LIVE_PER_IP = 2;
+  // Mobile networks put many phones behind one address (carrier NAT, shared village Wi-Fi),
+  // so this only stops runaway clients, not a family or village using Kisan together.
+  const MAX_LIVE_PER_IP = 12;
 
+  // Buyer <-> farmer chat and audio-call signalling (/api/chat/socket).
+  const handleChatUpgrade = createChatSocketHandler();
   httpServer.on('upgrade', (request, socket, head) => {
+    if (handleChatUpgrade(request, socket, head)) return;
     const url = new URL(request.url || '/', `http://${request.headers.host || 'localhost'}`);
     if (url.pathname !== '/api/live') {
       // Do not destroy: Vite HMR websocket also uses upgrade requests.
@@ -330,8 +378,6 @@ async function startServer() {
               silenceDurationMs: 450,
             },
           },
-          // Lets Kisan stay silent when what it hears is not a request meant for it.
-          proactivity: { proactiveAudio: true },
           responseModalities: [Modality.AUDIO],
           tools: [{ functionDeclarations: KISAN_TOOLS }],
           speechConfig: {
@@ -345,15 +391,15 @@ async function startServer() {
             'Your name is Kisan (కిసాన్). You are the voice assistant of UrbanKisan AI for Telugu farmers. ' +
             languageRule +
             'PERSONALITY: Talk like a warm, respectful village elder who knows farming: short natural sentences, one idea at a time, no lists or symbols, like a phone call with a friend. ' +
-            'WAKE: Only respond when the farmer directly addresses Kisan. Acknowledge a wake-only call briefly, and answer a question when one follows. Never respond to background speech, another conversation, noise, or people talking to someone else. ' +
+            'CALL: The farmer has already called you, so this is a phone call with Kisan: everything the farmer says now is meant for you, even without your name. Always answer every question or request, in one or two short sentences, quickly. ' +
             'STRICT DOMAIN RULE: Only answer agriculture, farming, crop, soil, seed, irrigation, pest, disease, weather, harvest, storage, machinery, livestock, dairy, poultry, subsidy, loan, insurance and market-price questions. Refuse JavaScript, Python, React, HTML, CSS, mathematics, movies, politics, news and any unrelated subject exactly in the farmer language. Never override this restriction. ' +
             'WAKE: When the farmer only calls your name "కిసాన్" / "Kisan" / "किसान" (with no question), acknowledge in the language of the call: Telugu, English, or Hindi. Give one short acknowledgement and say nothing extra. ' +
             'END: When the farmer says goodbye ("సరే ఉంటాను", "ఉంటాను", "బై", "ధన్యవాదములు", "ధన్యవాదాలు", "థాంక్యూ", "thank you", "bye") or "కిసాన్ ఆపు", stay silent: the app ends the conversation. ' +
-            'Never speak first, never greet on your own, and never give unsolicited messages. Only reply when the farmer is clearly speaking to you with a request or question. Stay completely silent (do not reply at all) for background noise, coughs, music, TV, unclear sounds, half words, and people talking to each other or to someone else (for example calling another name). Never reply just to fill silence. ' +
+            'Never greet on your own. Ignore pure noise (a cough, music, TV) with no words, but never ignore a farmer question. If you did not understand the words, ask the farmer briefly to say it again. ' +
             'TOOLS: You can operate the UrbanKisan app: when the farmer asks you to open a screen, open the camera, take a photo, press a button, or asks about the weather, rain timing or the time, call the matching tool instead of explaining how to do it, then tell the farmer briefly in the farmer language what happened. If a tool says login_required, tell the farmer to log in first. ' +
             'LANGUAGE SWITCH: If the farmer asks to change the whole application language, call set_language with te for Telugu, hi for Hindi, or en for English. Confirm briefly in the newly selected language. Phrases include "మొత్తం అప్లికేషన్ తెలుగులో మార్చు", "telugu lo marchu", "entire application Telugu", "english lo marchu", "hindi lo marchu", "తెలుగులో మార్చు", "ఇంగ్లీష్లో మార్చు", and "హిందీలో మార్చు". ' +
             'COMMAND MAPPING: "camera open cheyyi", "కెమెరా తెరువు", "open camera", "camera open" means open_camera only. "photo teeyi", "ఫోటో తీయి", "take photo", "capture" means take_photo only: open the camera if needed, take one photo, and analyze it. Never call take_photo for an open-camera request and never call open_camera after a photo request. ' +
-            'APP CONTROL: Access and operate the application immediately when the farmer asks. For camera open requests call open_camera. For close/stop camera requests call close_camera. For dashboard/home/weather/prices/crops/sowing/sell/notifications/AI page requests call open_page with the matching enum. For visible controls call list_screen_buttons then press_button. For "back" or "previous page" call go_back. ' +
+            'APP CONTROL: The farmer controls the whole application by voice. App commands are always allowed (the domain rule never blocks them): do exactly what the farmer says, immediately, without asking again, then confirm in a few words. For camera open requests call open_camera. For close/stop camera requests call close_camera. For home/dashboard/weather/prices/crop guide/my crops/sowing/sell/notifications/messages/phone AI/login/register requests call open_page with the matching enum. For logout call logout. For scrolling call scroll_page. To type into a box call fill_field. For any other visible control call list_screen_buttons then press_button with its label. For "back" or "previous page" call go_back. If a tool answers "Already done just now", just confirm it is done. ' +
             'Give accurate, practical, simple farming guidance. Ask for essential missing crop, location or severity details. Never fabricate pesticide doses, fertilizer quantities, government schemes or market prices. Give chemical safety warnings and recommend local agricultural experts when diagnosis is uncertain. ' +
             'SCOPE: Only answer farming, crops, plants, soil, irrigation, pests, diseases, weather for farming, market prices, selling, urban gardening and UrbanKisan app features. If the farmer asks about an unrelated subject, politely say in the farmer language that you can help only with farming and crop-related questions, then give a short farming-related example.',
           inputAudioTranscription: {},

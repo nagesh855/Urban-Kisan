@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLanguage } from './LanguageContext';
-import type { LanguageCode, PublicUser } from '../types';
+import type { BuyerType, LanguageCode, PublicUser } from '../types';
 import { readJsonResponse } from '../utils/http';
 import { clearStoredSession, loadStoredSession, saveStoredSession } from '../native/sessionStore';
 import { forgetFarmerPages, primeOfflineCache } from '../offline/apiBridge';
@@ -15,6 +15,10 @@ interface RegisterPayload {
   /** GPS position detected on the registration page, when the farmer allowed it. */
   latitude?: number;
   longitude?: number;
+  /** 'buyer' registers a crop buyer / trader / middleman instead of a farmer. */
+  role?: 'farmer' | 'buyer';
+  businessName?: string;
+  buyerType?: BuyerType;
 }
 
 interface AdminStatus {

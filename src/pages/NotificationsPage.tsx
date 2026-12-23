@@ -10,6 +10,7 @@ import {
   Droplets,
   Wind,
   Megaphone,
+  MessageCircle,
   Sparkles,
   Sprout,
   ThermometerSun,
@@ -51,6 +52,8 @@ function NotificationTypeIcon({ type }: { type: NotificationType }) {
       return <Sparkles className="w-5 h-5 text-amber-700" aria-hidden="true" />;
     case 'announcement':
       return <Megaphone className="w-5 h-5 text-green-800" aria-hidden="true" />;
+    case 'chat':
+      return <MessageCircle className="w-5 h-5 text-[#66432a]" aria-hidden="true" />;
   }
 }
 
@@ -191,6 +194,8 @@ export function NotificationsPage() {
         return t('notifTypeFertilizer');
       case 'announcement':
         return t('notifTypeAnnouncement');
+      case 'chat':
+        return language === 'te' ? 'కొనుగోలుదారు సందేశం' : language === 'hi' ? 'खरीदार का संदेश' : 'Buyer message';
     }
   };
 

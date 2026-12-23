@@ -10,6 +10,7 @@ import {
   Mic,
   Sparkles,
   Sprout,
+  Store,
   TrendingUp,
   UserCheck,
   UserPlus,
@@ -24,6 +25,24 @@ const LANG_OPTIONS: Array<{ code: LanguageCode; shortLabel: string; ariaLabel: s
   { code: 'en', shortLabel: 'English', ariaLabel: 'English' },
   { code: 'hi', shortLabel: 'हिन्दी', ariaLabel: 'Hindi' },
 ];
+
+const BUYER_CTA: Record<LanguageCode, { title: string; desc: string; button: string }> = {
+  te: {
+    title: 'పంట కొనుగోలుదారులు, వ్యాపారులు, మధ్యవర్తుల కోసం',
+    desc: 'రైతులు ఏ పంటలు పండిస్తున్నారో, ఎంత అందుబాటులో ఉందో చూడండి. మీకు కావలసిన పంటను తెలపండి — రైతులందరికీ కనిపిస్తుంది.',
+    button: 'కొనుగోలుదారుగా నమోదు',
+  },
+  hi: {
+    title: 'फसल खरीदारों, व्यापारियों और बिचौलियों के लिए',
+    desc: 'देखें किसान कौन सी फसलें उगा रहे हैं और कितनी उपलब्ध है। अपनी ज़रूरत की फसल बताएं — सभी किसानों को दिखेगी।',
+    button: 'खरीदार के रूप में पंजीकरण',
+  },
+  en: {
+    title: 'For crop buyers, traders and middlemen',
+    desc: 'See what farmers are growing and how much is available. Post the crop you need — every farmer sees it.',
+    button: 'Register as buyer',
+  },
+};
 
 export function LandingPage() {
   const navigate = useNavigate();
@@ -290,6 +309,32 @@ export function LandingPage() {
               );
             })}
           </div>
+        </section>
+
+        {/* For crop buyers, agriculture traders and middlemen */}
+        <section
+          aria-labelledby="landing-buyer-heading"
+          className="bg-white rounded-3xl border border-emerald-950/10 p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+        >
+          <div className="flex items-start gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-[#f3ece3] text-green-700 flex items-center justify-center shrink-0">
+              <Store className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 id="landing-buyer-heading" className="text-xl sm:text-2xl font-bold text-[#2b1d14]">
+                {BUYER_CTA[language].title}
+              </h2>
+              <p className="text-base text-[#4a3426] mt-1">{BUYER_CTA[language].desc}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/register?type=buyer')}
+            className="min-h-[48px] px-5 py-2.5 rounded-2xl bg-[#66432a] hover:bg-[#7f5636] text-white text-base font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+          >
+            {BUYER_CTA[language].button}
+            <ArrowRight className="w-5 h-5" aria-hidden="true" />
+          </button>
         </section>
       </div>
 

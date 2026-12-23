@@ -1,6 +1,9 @@
 export type LanguageCode = 'te' | 'en' | 'hi';
 
-export type UserRole = 'farmer' | 'admin';
+/** buyer = crop buyer, agriculture trader or middleman (see BuyerType). */
+export type UserRole = 'farmer' | 'admin' | 'buyer';
+
+export type BuyerType = 'buyer' | 'trader' | 'middleman';
 
 export interface UserRecord {
   id: string;
@@ -16,6 +19,10 @@ export interface UserRecord {
   isPlaceholder?: boolean;
   isBlocked?: boolean;
   createdAt: string;
+  /** Buyers only: shop / company name. */
+  businessName?: string;
+  /** Buyers only. */
+  buyerType?: BuyerType;
 }
 
 export interface PublicUser {
@@ -28,6 +35,71 @@ export interface PublicUser {
   longitude?: number;
   preferredLanguage: LanguageCode;
   isBlocked?: boolean;
+  createdAt: string;
+  businessName?: string;
+  buyerType?: BuyerType;
+}
+
+export type QuantityUnit = 'kg' | 'quintal' | 'ton';
+
+/** One variety of a tracked crop, with the land and quantity the farmer has for it. */
+export interface CropVarietyEntry {
+  id: string;
+  /** e.g. "Arka Vikas"; empty when the farmer did not name it. */
+  name: string;
+  landAcres?: number;
+  quantity?: number;
+  unit: QuantityUnit;
+}
+
+/** A farmer crop as buyers see it. */
+export interface MarketCropEntry {
+  myCropId: string;
+  cropGuideId: string;
+  cropName: LocalizedString;
+  iconKey: string;
+  imageUrl?: string;
+  daysLeftToHarvest: number;
+  /** YYYY-MM-DD */
+  expectedHarvestDate: string;
+  varieties: CropVarietyEntry[];
+}
+
+/** One farmer and the crops (with varieties and quantities) they show to buyers. */
+export interface MarketFarmerListing {
+  farmerId: string;
+  farmerName: string;
+  farmerLocation: string;
+  latitude?: number;
+  longitude?: number;
+  crops: MarketCropEntry[];
+}
+
+/** A buyer-farmer chat. Only a buyer starts one (from a farmer card). */
+export interface ConversationRecord {
+  id: string;
+  buyerId: string;
+  farmerId: string;
+  createdAt: string;
+  lastMessageAt: string;
+  buyerLastReadAt?: string;
+  farmerLastReadAt?: string;
+}
+
+export type DirectMessageKind = 'text' | 'location' | 'call';
+
+export interface DirectMessageRecord {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  kind: DirectMessageKind;
+  text?: string;
+  /** kind 'location' */
+  latitude?: number;
+  longitude?: number;
+  /** kind 'call' */
+  callStatus?: 'completed' | 'missed' | 'declined' | 'failed';
+  callDurationSec?: number;
   createdAt: string;
 }
 
@@ -245,7 +317,8 @@ export type NotificationType =
   | 'sowing'
   | 'watering'
   | 'fertilizer'
-  | 'announcement';
+  | 'announcement'
+  | 'chat';
 
 export interface NotificationRecord {
   id: string;
@@ -368,6 +441,14 @@ export interface FarmerMyCropRecord {
   fertilizerReminderEnabled: boolean;
   lastWateringRemindedAt?: string;
   lastFertilizerRemindedAt?: string;
+  /** Varieties with land and quantity (shown to buyers). */
+  varieties?: CropVarietyEntry[];
+  /** Shown to buyers and traders; unset means shown. */
+  availableForSale?: boolean;
+  /** Older single-quantity fields, moved into `varieties` when the data is loaded. */
+  landAcres?: number;
+  quantity?: number;
+  quantityUnit?: QuantityUnit;
   createdAt: string;
   updatedAt: string;
 }
@@ -403,6 +484,8 @@ export interface DatabaseSchema {
   pushSubscriptions: PushSubscriptionRecord[];
   sellProfitHistory: SellProfitHistoryRecord[];
   fertilizers: FertilizerProduct[];
+  conversations: ConversationRecord[];
+  directMessages: DirectMessageRecord[];
   vapidKeys?: VapidKeysRecord;
 }
 

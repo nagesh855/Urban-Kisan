@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { BackButton } from '../components/BackButton';
+import { CropVarietiesEditor } from '../components/CropVarietiesEditor';
 import { CropVisual, seasonToTranslationKey } from '../components/CropVisual';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -535,6 +536,23 @@ export function CropsPage() {
                         className="min-h-[42px] px-3 py-1.5 rounded-xl border border-emerald-950/15 bg-white text-sm font-semibold tabular-nums text-[#2b1d14] focus:outline-2 focus:outline-green-700"
                       />
                     </div>
+
+                    {/* For buyers: varieties with land and quantity */}
+                    <CropVarietiesEditor
+                      item={item}
+                      language={language}
+                      authFetch={authFetch}
+                      genericError={t('errorGeneric')}
+                      onSaved={(myCrop, message) => {
+                        setError('');
+                        setMyCrops((prev) => prev.map((m) => (m.id === myCrop.id ? myCrop : m)));
+                        setStatusMsg(message);
+                      }}
+                      onError={(message) => {
+                        setStatusMsg('');
+                        setError(message);
+                      }}
+                    />
 
                     {/* Editable Care Notes Box */}
                     <div className="space-y-2">

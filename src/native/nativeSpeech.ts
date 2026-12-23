@@ -106,6 +106,7 @@ export interface NativeWakeListener {
 export function startNativeWakeListener(onWake: (heard: string) => void, onHeard?: (text: string) => void): NativeWakeListener {
   let running = true;
   let restartTimer: number | null = null;
+  let lastStartAt = 0;
   const handles: PluginListenerHandle[] = [];
 
   const scheduleRestart = (delayMs: number) => {
@@ -134,12 +135,26 @@ export function startNativeWakeListener(onWake: (heard: string) => void, onHeard
       const { listening } = await SpeechRecognition.isListening();
       if (listening || !running) return;
       // partialResults: matches stream in through the 'partialResults' listener.
+      lastStartAt = Date.now();
       await SpeechRecognition.start({ language: 'en-IN', maxResults: 5, partialResults: true, popup: false });
     } catch {
       // "No match" / busy recognizer: try again shortly.
       scheduleRestart(900);
     }
   };
+
+  // Self-healing: after a few seconds of silence the recognizer ends with an error and
+  // sends no "stopped" event (also after a phone call or another use of the microphone),
+  // so without this the wake word went deaf. Check often and start it again.
+  const watchdog = window.setInterval(() => {
+    if (!running || restartTimer !== null || document.hidden) return;
+    if (Date.now() - lastStartAt < 2000) return; // a start is still settling
+    void SpeechRecognition.isListening()
+      .then(({ listening }) => {
+        if (running && !listening && restartTimer === null) void listen();
+      })
+      .catch(() => undefined);
+  }, 1500);
 
   void (async () => {
     handles.push(await SpeechRecognition.addListener('partialResults', (data) => handleMatches(data.matches)));
@@ -154,6 +169,7 @@ export function startNativeWakeListener(onWake: (heard: string) => void, onHeard
   const stop = () => {
     if (!running) return;
     running = false;
+    window.clearInterval(watchdog);
     if (restartTimer !== null) window.clearTimeout(restartTimer);
     restartTimer = null;
     handles.splice(0).forEach((handle) => void handle.remove());

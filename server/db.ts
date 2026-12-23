@@ -21,7 +21,13 @@ import type {
   ScanHistoryRecord,
   SellProfitHistoryRecord,
   UserRecord,
+  UserRole,
   VapidKeysRecord,
+  BuyerType,
+  ConversationRecord,
+  CropVarietyEntry,
+  DirectMessageRecord,
+  MarketFarmerListing,
 } from './types.ts';
 import { createSeedCropCatalog } from './cropCatalogSeed.ts';
 import { createSeedFertilizers } from './fertilizerCatalog.ts';
@@ -272,6 +278,18 @@ function createInitialSeedData(): DatabaseSchema {
     pushSubscriptions: [],
     sellProfitHistory: [],
     fertilizers: createSeedFertilizers(),
+    conversations: [],
+    directMessages: [],
+  };
+}
+
+/** Older crops kept one land / quantity value: it becomes the crop's first variety. */
+function migrateMyCropVarieties(crop: FarmerMyCropRecord): FarmerMyCropRecord {
+  if (crop.varieties || (crop.quantity === undefined && crop.landAcres === undefined)) return crop;
+  const { landAcres, quantity, quantityUnit, ...rest } = crop;
+  return {
+    ...rest,
+    varieties: [{ id: `variety-${crypto.randomUUID()}`, name: '', landAcres, quantity, unit: quantityUnit || 'quintal' }],
   };
 }
 
@@ -296,7 +314,7 @@ function loadDbFromDisk(): DatabaseSchema {
       users: Array.isArray(parsed.users) ? parsed.users : seed.users,
       crops: Array.isArray(parsed.crops) ? parsed.crops : seed.crops,
       cropCatalog: needsCatalogSeed ? seed.cropCatalog : (parsed.cropCatalog as CropGuideItem[]),
-      myCrops: Array.isArray(parsed.myCrops) ? parsed.myCrops : [],
+      myCrops: Array.isArray(parsed.myCrops) ? parsed.myCrops.map(migrateMyCropVarieties) : [],
       alerts: Array.isArray(parsed.alerts) ? parsed.alerts : seed.alerts,
       priceEntries:
         Array.isArray(parsed.priceEntries) && parsed.priceEntries.length > 0
@@ -315,6 +333,8 @@ function loadDbFromDisk(): DatabaseSchema {
         Array.isArray(parsed.fertilizers) && parsed.fertilizers.length > 0
           ? parsed.fertilizers
           : seed.fertilizers,
+      conversations: Array.isArray(parsed.conversations) ? parsed.conversations : [],
+      directMessages: Array.isArray(parsed.directMessages) ? parsed.directMessages : [],
       vapidKeys: parsed.vapidKeys,
     };
     if (needsCatalogSeed || !Array.isArray(parsed.fertilizers) || parsed.fertilizers.length === 0) {
@@ -364,6 +384,7 @@ export function toPublicUser(user: UserRecord): PublicUser {
     preferredLanguage: user.preferredLanguage,
     isBlocked: Boolean(user.isBlocked),
     createdAt: user.createdAt,
+    ...(user.role === 'buyer' ? { businessName: user.businessName || '', buyerType: user.buyerType || 'buyer' } : {}),
   };
 }
 
@@ -371,7 +392,7 @@ export function initDatabase(): void {
   loadDbFromDisk();
 }
 
-export function findUserByIdentifier(identifier: string, role?: 'farmer' | 'admin'): UserRecord | undefined {
+export function findUserByIdentifier(identifier: string, role?: UserRole): UserRecord | undefined {
   const db = loadDbFromDisk();
   const normalized = normalizeIdentifier(identifier);
   return db.users.find((u) => {
@@ -485,6 +506,40 @@ export async function createFarmer(params: {
   return newUser;
 }
 
+/** A crop buyer, agriculture trader or middleman account (phone + OTP login, like farmers). */
+export async function createBuyer(params: {
+  name: string;
+  identifier: string;
+  location: string;
+  preferredLanguage: LanguageCode;
+  businessName: string;
+  buyerType: BuyerType;
+  latitude?: number;
+  longitude?: number;
+}): Promise<UserRecord> {
+  const db = loadDbFromDisk();
+  const newUser: UserRecord = {
+    id: `buyer-${crypto.randomUUID()}`,
+    role: 'buyer',
+    name: params.name.trim(),
+    identifier: normalizeIdentifier(params.identifier),
+    displayIdentifier: params.identifier.trim(),
+    location: params.location.trim(),
+    ...(params.latitude !== undefined && params.longitude !== undefined
+      ? { latitude: params.latitude, longitude: params.longitude }
+      : {}),
+    preferredLanguage: params.preferredLanguage,
+    passwordHash: '',
+    isPlaceholder: false,
+    createdAt: new Date().toISOString(),
+    businessName: params.businessName.trim(),
+    buyerType: params.buyerType,
+  };
+  db.users.unshift(newUser);
+  await persistDb(db);
+  return newUser;
+}
+
 /**
  * Puts a farmer back after the server lost its data file (Render's free plan wipes the
  * disk on every restart), using the profile saved inside their login token. Keeps the
@@ -496,14 +551,19 @@ export function restoreFarmerFromToken(profile: {
   identifier: string;
   location: string;
   preferredLanguage: LanguageCode;
+  /** 'buyer' for buyer / trader accounts; farmer when missing (older tokens). */
+  role?: 'farmer' | 'buyer';
+  businessName?: string;
+  buyerType?: BuyerType;
 }): UserRecord {
   const db = loadDbFromDisk();
+  const role = profile.role === 'buyer' ? 'buyer' : 'farmer';
   const normalized = normalizeIdentifier(profile.identifier);
-  const existing = db.users.find((u) => u.id === profile.id) || db.users.find((u) => u.role === 'farmer' && u.identifier === normalized);
+  const existing = db.users.find((u) => u.id === profile.id) || db.users.find((u) => u.role === role && u.identifier === normalized);
   if (existing) return existing;
   const restored: UserRecord = {
     id: profile.id,
-    role: 'farmer',
+    role,
     name: profile.name,
     identifier: normalized,
     displayIdentifier: profile.identifier,
@@ -512,6 +572,7 @@ export function restoreFarmerFromToken(profile: {
     passwordHash: '',
     isPlaceholder: false,
     createdAt: new Date().toISOString(),
+    ...(role === 'buyer' ? { businessName: profile.businessName || '', buyerType: profile.buyerType || 'buyer' } : {}),
   };
   db.users.unshift(restored);
   void persistDb(db);
@@ -1097,6 +1158,9 @@ export async function updateFarmerMyCrop(params: {
   fertilizerReminderEnabled?: boolean;
   lastWateringRemindedAt?: string;
   lastFertilizerRemindedAt?: string;
+  /** Replaces the whole variety list (shown to buyers). */
+  varieties?: CropVarietyEntry[];
+  availableForSale?: boolean;
 }): Promise<(FarmerMyCropRecord & { daysLeftToHarvest: number }) | undefined> {
   const db = loadDbFromDisk();
   const target = db.myCrops.find((m) => m.id === params.id && m.farmerId === params.farmerId);
@@ -1120,6 +1184,8 @@ export async function updateFarmerMyCrop(params: {
   if (typeof params.lastFertilizerRemindedAt === 'string') {
     target.lastFertilizerRemindedAt = params.lastFertilizerRemindedAt;
   }
+  if (params.varieties) target.varieties = params.varieties;
+  if (typeof params.availableForSale === 'boolean') target.availableForSale = params.availableForSale;
   target.updatedAt = new Date().toISOString();
 
   await persistDb(db);
@@ -1136,6 +1202,145 @@ export async function deleteFarmerMyCrop(farmerId: string, id: string): Promise<
   if (db.myCrops.length === before) return false;
   await persistDb(db);
   return true;
+}
+
+// ---------- Buyer marketplace (crop buyers, traders, middlemen) ----------
+
+const addDaysIso = (isoDate: string, days: number): string => {
+  const ms = Date.parse(`${isoDate}T00:00:00Z`);
+  if (!Number.isFinite(ms)) return isoDate;
+  return new Date(ms + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+};
+
+/**
+ * Farmers and the crops they show to buyers (active farmers, crops not hidden), each crop
+ * with its varieties and quantities. Farmers with quantities entered come first.
+ */
+export function listMarketFarmers(): MarketFarmerListing[] {
+  const db = loadDbFromDisk();
+  const byFarmer = new Map<string, MarketFarmerListing>();
+  const farmers = new Map(
+    db.users.filter((u) => u.role === 'farmer' && !u.isBlocked && !u.isPlaceholder).map((u) => [u.id, u])
+  );
+  for (const crop of db.myCrops) {
+    const farmer = farmers.get(crop.farmerId);
+    if (!farmer || crop.availableForSale === false) continue;
+    const listing =
+      byFarmer.get(farmer.id) ??
+      byFarmer
+        .set(farmer.id, {
+          farmerId: farmer.id,
+          farmerName: farmer.name,
+          farmerLocation: farmer.location,
+          latitude: farmer.latitude,
+          longitude: farmer.longitude,
+          crops: [],
+        })
+        .get(farmer.id)!;
+    listing.crops.push({
+      myCropId: crop.id,
+      cropGuideId: crop.cropGuideId,
+      cropName: crop.cropName,
+      iconKey: crop.iconKey,
+      imageUrl: crop.imageUrl,
+      daysLeftToHarvest: computeDaysLeftToHarvest(crop.sowingDate, crop.daysToHarvest),
+      expectedHarvestDate: addDaysIso(crop.sowingDate, crop.daysToHarvest),
+      varieties: crop.varieties || [],
+    });
+  }
+  const hasQuantity = (l: MarketFarmerListing) => l.crops.some((c) => c.varieties.some((v) => v.quantity !== undefined));
+  return [...byFarmer.values()].sort((a, b) => Number(hasQuantity(b)) - Number(hasQuantity(a)));
+}
+
+// ---------- Buyer <-> farmer chat ----------
+
+export function findConversationById(id: string): ConversationRecord | undefined {
+  return loadDbFromDisk().conversations.find((c) => c.id === id);
+}
+
+/** The buyer's chat with this farmer, created on first use. */
+export async function getOrCreateConversation(buyerId: string, farmerId: string): Promise<ConversationRecord> {
+  const db = loadDbFromDisk();
+  const existing = db.conversations.find((c) => c.buyerId === buyerId && c.farmerId === farmerId);
+  if (existing) return existing;
+  const now = new Date().toISOString();
+  const record: ConversationRecord = { id: `conv-${crypto.randomUUID()}`, buyerId, farmerId, createdAt: now, lastMessageAt: now };
+  db.conversations.unshift(record);
+  await persistDb(db);
+  return record;
+}
+
+const lastReadFor = (conversation: ConversationRecord, userId: string) =>
+  (userId === conversation.buyerId ? conversation.buyerLastReadAt : conversation.farmerLastReadAt) || '';
+
+function unreadIn(db: DatabaseSchema, conversation: ConversationRecord, userId: string): number {
+  const lastRead = lastReadFor(conversation, userId);
+  return db.directMessages.filter((m) => m.conversationId === conversation.id && m.senderId !== userId && m.createdAt > lastRead).length;
+}
+
+/** A user's chats, newest first, with the other person, last message and unread count. */
+export function listConversationsForUser(userId: string): Array<{
+  conversation: ConversationRecord;
+  other: PublicUser | undefined;
+  lastMessage: DirectMessageRecord | undefined;
+  unread: number;
+}> {
+  const db = loadDbFromDisk();
+  return db.conversations
+    .filter((c) => c.buyerId === userId || c.farmerId === userId)
+    .sort((a, b) => (a.lastMessageAt < b.lastMessageAt ? 1 : -1))
+    .map((conversation) => {
+      const otherId = conversation.buyerId === userId ? conversation.farmerId : conversation.buyerId;
+      const other = db.users.find((u) => u.id === otherId);
+      let lastMessage: DirectMessageRecord | undefined;
+      for (const m of db.directMessages) {
+        if (m.conversationId === conversation.id && (!lastMessage || m.createdAt > lastMessage.createdAt)) lastMessage = m;
+      }
+      return { conversation, other: other ? toPublicUser(other) : undefined, lastMessage, unread: unreadIn(db, conversation, userId) };
+    })
+    // A chat opened but never used is not listed.
+    .filter((row) => row.lastMessage);
+}
+
+export function getUnreadDirectMessageCount(userId: string): number {
+  const db = loadDbFromDisk();
+  return db.conversations
+    .filter((c) => c.buyerId === userId || c.farmerId === userId)
+    .reduce((sum, c) => sum + unreadIn(db, c, userId), 0);
+}
+
+export function listDirectMessages(conversationId: string, limit = 200): DirectMessageRecord[] {
+  const messages = loadDbFromDisk().directMessages.filter((m) => m.conversationId === conversationId);
+  messages.sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+  return messages.slice(-limit);
+}
+
+export async function addDirectMessage(
+  message: Omit<DirectMessageRecord, 'id' | 'createdAt'>
+): Promise<DirectMessageRecord> {
+  const db = loadDbFromDisk();
+  const record: DirectMessageRecord = { ...message, id: `dm-${crypto.randomUUID()}`, createdAt: new Date().toISOString() };
+  db.directMessages.push(record);
+  const conversation = db.conversations.find((c) => c.id === message.conversationId);
+  if (conversation) {
+    conversation.lastMessageAt = record.createdAt;
+    // The sender has read everything up to their own message.
+    if (message.senderId === conversation.buyerId) conversation.buyerLastReadAt = record.createdAt;
+    if (message.senderId === conversation.farmerId) conversation.farmerLastReadAt = record.createdAt;
+  }
+  await persistDb(db);
+  return record;
+}
+
+export async function markConversationRead(conversationId: string, userId: string): Promise<void> {
+  const db = loadDbFromDisk();
+  const conversation = db.conversations.find((c) => c.id === conversationId);
+  if (!conversation) return;
+  const now = new Date().toISOString();
+  if (userId === conversation.buyerId) conversation.buyerLastReadAt = now;
+  else if (userId === conversation.farmerId) conversation.farmerLastReadAt = now;
+  else return;
+  await persistDb(db);
 }
 
 // ---------- Admin Farmers Management & Block/Unblock ----------

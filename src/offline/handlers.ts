@@ -296,6 +296,69 @@ const REFUSAL: Record<LanguageCode, string> = {
   en: 'Sorry, I can only help with agriculture and farming-related questions. Please ask me about your crops or farming problems.',
 };
 
+/** Said when the phone model is not sure: a wrong farming answer can ruin a crop. */
+const NOT_SURE: Record<LanguageCode, string> = {
+  te: 'క్షమించండి రైతు గారు, దీని గురించి నాకు సరిగ్గా తెలియదు. తప్పు చెప్పకూడదు కాబట్టి, ఇంటర్నెట్ వచ్చాక మళ్ళీ అడగండి, లేదా మీ దగ్గరలోని వ్యవసాయ అధికారిని అడగండి.',
+  hi: 'माफ़ कीजिए, इसके बारे में मुझे पक्का नहीं पता। गलत जानकारी न हो, इसलिए इंटरनेट आने पर फिर पूछें या अपने नज़दीकी कृषि अधिकारी से पूछें।',
+  en: 'Sorry, I am not sure about this, and I do not want to tell you something wrong. Please ask again when the internet is back, or ask your local agriculture officer.',
+};
+
+/** Questions the phone cannot answer correctly offline get a fixed, honest reply. */
+const OFFLINE_LIMITS: Array<{ test: RegExp; reply: Record<LanguageCode, string> }> = [
+  {
+    // Today's market price: only the internet has it.
+    test: /ధర(?!ి)|రేటు|రేట్|\b(price|prices|rate|bhav|dhara|mandi)\b|भाव|दाम|कीमत|मंडी/iu,
+    reply: {
+      te: 'ఇంటర్నెట్ లేనందున ఈరోజు మార్కెట్ ధర నాకు తెలియదు. ధరల పేజీలో చివరిగా సేవ్ అయిన ధరలు చూడండి. ఇంటర్నెట్ వచ్చాక ఈరోజు ధర చెబుతాను.',
+      hi: 'इंटरनेट नहीं है, इसलिए आज का मंडी भाव मुझे नहीं पता। भाव वाले पेज पर आखिरी सेव किए भाव देखें। इंटरनेट आने पर आज का भाव बताऊँगा।',
+      en: 'There is no internet, so I do not know today\'s market price. See the last saved prices on the Prices page. I will tell you today\'s price when the internet is back.',
+    },
+  },
+  {
+    // Government schemes: amounts and dates change; never guess them.
+    test: /\b(pm ?kisan|schemes?|yojana|subsidy|loans?|insurance)\b|పథకం|పథకా|భరోసా|సబ్సిడీ|రుణం|లోన్|బీమా|योजना|सब्सिडी|ऋण|लोन|बीमा/iu,
+    reply: {
+      te: 'ప్రభుత్వ పథకాల డబ్బు, తేదీలు తరచూ మారుతాయి. ఇంటర్నెట్ లేకుండా సరైన వివరాలు చెప్పలేను. మీ రైతు భరోసా కేంద్రంలో లేదా వ్యవసాయ అధికారిని అడగండి.',
+      hi: 'सरकारी योजनाओं की राशि और तारीखें बदलती रहती हैं। इंटरनेट के बिना सही जानकारी नहीं दे सकता। अपने कृषि अधिकारी या नज़दीकी कृषि केंद्र से पूछें।',
+      en: 'Government scheme amounts and dates keep changing, so I cannot give correct details without the internet. Please ask your local agriculture office.',
+    },
+  },
+  {
+    // Chemical doses: only the label is safe.
+    test: /మందు.{0,30}ఎంత|ఎంత.{0,20}మందు|మోతాదు|ఎంత\s*(ml|మి\.?లీ|గ్రాము)|\b(dose|doses|dosage)\b|how much .*(spray|mix)|मात्रा|कितना .*(मिला|डाल)/iu,
+    reply: {
+      te: 'మందు మోతాదు ప్రతి కంపెనీకి వేరుగా ఉంటుంది. డబ్బా లేదా ప్యాకెట్ మీద రాసిన మోతాదు మాత్రమే వాడండి. అనుమానం ఉంటే వ్యవసాయ అధికారిని అడగండి. చేతి తొడుగులు, మాస్క్ వేసుకుని పిచికారీ చేయండి.',
+      hi: 'दवा की मात्रा हर कंपनी की अलग होती है। केवल डिब्बे या पैकेट पर लिखी मात्रा ही इस्तेमाल करें। शक हो तो कृषि अधिकारी से पूछें। दस्ताने और मास्क पहनकर छिड़काव करें।',
+      en: 'The dose is different for every product. Use only the dose written on the bottle or packet, and ask your agriculture officer if unsure. Wear gloves and a mask when spraying.',
+    },
+  },
+];
+
+/** Telugu and Hindi answers should be in their own script; count the English letters. */
+const latinShare = (text: string) => {
+  const letters = text.match(/\p{L}/gu) || [];
+  if (letters.length === 0) return 0;
+  return (text.match(/[A-Za-z]/g) || []).length / letters.length;
+};
+
+/** English words the small model sometimes drops into Telugu, with the Telugu word. */
+const TELUGU_WORDS: Array<[RegExp, string]> = [
+  [/officers?/gi, 'అధికారి'],
+  [/yellow/gi, 'పసుపు'],
+  [/green/gi, 'ఆకుపచ్చ'],
+  [/leaves/gi, 'ఆకులు'],
+  [/leaf/gi, 'ఆకు'],
+  [/water/gi, 'నీరు'],
+  [/soil/gi, 'నేల'],
+  [/plants?/gi, 'మొక్క'],
+  [/fertili[sz]ers?/gi, 'ఎరువు'],
+  [/pests?/gi, 'పురుగు'],
+  [/diseases?/gi, 'తెగులు'],
+  [/spray/gi, 'పిచికారీ'],
+  [/neem oil/gi, 'వేపనూనె'],
+];
+const fixTeluguWords = (text: string) => TELUGU_WORDS.reduce((out, [pattern, word]) => out.replace(pattern, word), text);
+
 /** Kisan's answer from the phone's model; streams partial text to onToken. */
 export async function offlineAsk(params: {
   question: string;
@@ -304,6 +367,12 @@ export async function offlineAsk(params: {
   imageBase64?: string;
   onToken?: (textSoFar: string) => void;
 }): Promise<string> {
+  const limit = OFFLINE_LIMITS.find((rule) => rule.test.test(params.question));
+  if (limit) {
+    const reply = limit.reply[params.language];
+    params.onToken?.(reply);
+    return reply;
+  }
   const profile = await farmerProfile();
   const lang = languageInstruction(params.language);
   const myCrops = readCachedJson<{ crops?: Array<{ cropName?: { en?: string }; sowingDate?: string }> }>('/api/farmer/my-crops');
@@ -316,25 +385,44 @@ export async function offlineAsk(params: {
 
   const system = `You are Kisan, the UrbanKisan AI farming assistant for Indian farmers, running offline on the farmer's phone.
 Only answer questions about agriculture, farming, crops, seeds, soil, fertilizer, irrigation, pests, diseases, weather for farming, harvest, storage, livestock, farm schemes and selling produce.
-For anything unrelated reply exactly: "${REFUSAL[params.language]}"
-Always reply in ${lang}, even if the question uses another language.
-Answer the exact question first, in 2 to 5 short sentences; use numbered steps only for complex problems.
-Prefer safe organic methods. Never invent pesticide doses, government scheme details or live market prices; say when the farmer should ask a local agriculture officer.
+Only when the question has nothing to do with farming, reply exactly: "${REFUSAL[params.language]}"
+HONESTY: A wrong answer can ruin a farmer's crop. Say only what you are sure is correct. If you are not sure, or the question needs facts you do not have, reply with exactly one word: NOT_SURE
+Never guess numbers, dates, doses, prices or scheme details.
+LANGUAGE: Always reply in ${lang}, even if the question uses English or another language.${params.language === 'en' ? '' : ' Write every word in that script; do not write English words (for example write the color, the plant and the pest names in that language).'}
+Answer the exact question directly in 2 to 4 short sentences. Do not repeat the question. Do not contradict yourself.
+Prefer safe organic methods, and say when the farmer should ask a local agriculture officer.
 ${NO_MARKDOWN}
 
 Farmer: ${profile.name}, ${profile.location}. Saved crops: ${cropsLine}.
 ${asksWeather ? weatherLine(cachedWeather()) : ''}
 ${knowledge}`.trim();
 
-  return generateOnPhone({
-    system,
-    prompt: params.question,
-    history: (params.history || []).slice(-6),
-    imageBase64: params.imageBase64,
-    temperature: 0.5,
-    maxTokens: 600,
-    onToken: params.onToken,
-  });
+  const ask = (extra = '') =>
+    generateOnPhone({
+      system: system + extra,
+      prompt: params.question,
+      history: (params.history || []).slice(-6),
+      imageBase64: params.imageBase64,
+      temperature: 0.2,
+      maxTokens: 500,
+      // Hide the NOT_SURE marker while it streams; the honest sentence replaces it.
+      onToken: params.onToken
+        ? (soFar) => {
+            const t = soFar.trim();
+            if (!t.includes('NOT_SURE') && !(t.length > 0 && 'NOT_SURE'.startsWith(t))) params.onToken?.(soFar);
+          }
+        : undefined,
+    });
+  let answer = await ask();
+  // Mostly English in a Telugu/Hindi answer: ask once more, strictly in the farmer's script.
+  if (params.language !== 'en' && !/NOT_SURE/.test(answer) && latinShare(answer) > 0.25) {
+    answer = await ask(`\nIMPORTANT: Your last answer used English. Answer again ONLY in ${lang}.`);
+  }
+  if (/NOT_SURE/.test(answer) || !answer.trim()) {
+    params.onToken?.(NOT_SURE[params.language]);
+    return NOT_SURE[params.language];
+  }
+  return params.language === 'te' ? fixTeluguWords(answer) : answer;
 }
 
 /** POST /api/farmer/ai/ask and /api/public-ai/ask offline. */

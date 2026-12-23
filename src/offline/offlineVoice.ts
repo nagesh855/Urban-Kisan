@@ -20,6 +20,8 @@ export interface TurnVoiceCallbacks {
   /** The conversation ended by itself (goodbye, silence, error). */
   onEnd: (error?: string) => void;
   isStopPhrase: (text: string) => boolean;
+  /** Carries out a clear app command ("dashboard ki vellu") and returns what to say, or null. */
+  runCommand?: (text: string) => Promise<string | null>;
 }
 
 const detectLanguage = (text: string, fallback: LanguageCode): LanguageCode => {
@@ -161,6 +163,25 @@ export class TurnVoiceSession {
       this.callbacks.addMessage('assistant', GOODBYE[language], language);
       this.speak(GOODBYE[language], () => this.finish());
       return;
+    }
+
+    // App commands are done straight away, without asking the AI.
+    if (this.callbacks.runCommand) {
+      this.callbacks.onState('processing');
+      let reply: string | null = null;
+      try {
+        reply = await this.callbacks.runCommand(clean);
+      } catch {
+        reply = null;
+      }
+      if (this.stopped || run !== this.run) return;
+      if (reply) {
+        this.callbacks.addMessage('assistant', reply, language);
+        this.history.push({ role: 'user', text: clean }, { role: 'assistant', text: reply });
+        this.history = this.history.slice(-8);
+        this.speak(reply, () => this.listen());
+        return;
+      }
     }
 
     this.callbacks.onState('processing');

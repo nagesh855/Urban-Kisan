@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import {
+  createBuyer,
   createFarmer,
   findUserById,
   findUserByIdentifier,
@@ -14,7 +15,7 @@ import {
 } from './db.ts';
 import { normalizeIndianPhone, sendOtp, verifyOtp } from './otp.ts';
 import { checkForecastAlertsForFarmer } from './notifications.ts';
-import type { LanguageCode, PublicUser, UserRole } from './types.ts';
+import type { BuyerType, LanguageCode, PublicUser, UserRecord, UserRole } from './types.ts';
 
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 let warnedAboutSecret = false;
@@ -66,8 +67,11 @@ interface TokenPayload {
   sub: string;
   role: UserRole;
   exp: number;
-  /** Farmer profile, so the account can be restored if the server loses its data file. */
-  p?: { n: string; i: string; l: string; g: LanguageCode };
+  /**
+   * Farmer / buyer profile, so the account can be restored if the server loses its data
+   * file. b and t: buyer business name and type.
+   */
+  p?: { n: string; i: string; l: string; g: LanguageCode; b?: string; t?: BuyerType };
 }
 
 function signToken(payload: TokenPayload): string {
@@ -113,13 +117,16 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
     return;
   }
   let user = findUserById(payload.sub);
-  if (!user && payload.role === 'farmer' && payload.p) {
+  if (!user && (payload.role === 'farmer' || payload.role === 'buyer') && payload.p) {
     user = restoreFarmerFromToken({
       id: payload.sub,
       name: payload.p.n,
       identifier: payload.p.i,
       location: payload.p.l,
       preferredLanguage: payload.p.g,
+      role: payload.role,
+      businessName: payload.p.b,
+      buyerType: payload.p.t,
     });
   }
   if (!user || user.role !== payload.role) {
@@ -150,6 +157,13 @@ export function requireRole(role: UserRole) {
   };
 }
 
+const BUYER_TYPES: BuyerType[] = ['buyer', 'trader', 'middleman'];
+
+/** A farmer or buyer account with this phone (both log in with phone + OTP). */
+function findPhoneAccount(phone: string): UserRecord | undefined {
+  return findUserByIdentifier(phone, 'farmer') || findUserByIdentifier(phone, 'buyer');
+}
+
 function isValidLanguage(value: unknown): value is LanguageCode {
   return value === 'te' || value === 'en' || value === 'hi';
 }
@@ -176,12 +190,19 @@ export async function seedEnvAdminIfConfigured(): Promise<void> {
 export function createAuthRouter(): express.Router {
   const router = express.Router();
 
-  const issueFarmerSession = (user: Parameters<typeof toPublicUser>[0]) => ({
+  // Farmers and buyers both stay logged in for 90 days.
+  const issueFarmerSession = (user: UserRecord) => ({
     token: signToken({
       sub: user.id,
-      role: 'farmer',
+      role: user.role === 'buyer' ? 'buyer' : 'farmer',
       exp: Date.now() + FARMER_SESSION_MS,
-      p: { n: user.name, i: user.displayIdentifier || user.identifier, l: user.location, g: user.preferredLanguage },
+      p: {
+        n: user.name,
+        i: user.displayIdentifier || user.identifier,
+        l: user.location,
+        g: user.preferredLanguage,
+        ...(user.role === 'buyer' ? { b: user.businessName || '', t: user.buyerType || 'buyer' } : {}),
+      },
     }),
     user: toPublicUser(user),
   });
@@ -202,7 +223,7 @@ export function createAuthRouter(): express.Router {
       return;
     }
 
-    const existing = findUserByIdentifier(phone, 'farmer');
+    const existing = findPhoneAccount(phone);
     if (purpose === 'login') {
       if (!existing || existing.isPlaceholder) {
         res.status(404).json({ error: 'No account found with this number. Please register first.' });
@@ -243,7 +264,7 @@ export function createAuthRouter(): express.Router {
       res.status(401).json({ error: check.error });
       return;
     }
-    const user = findUserByIdentifier(phone, 'farmer');
+    const user = findPhoneAccount(phone);
     if (!user || user.isPlaceholder) {
       res.status(404).json({ error: 'No account found with this number. Please register first.' });
       return;
@@ -255,7 +276,7 @@ export function createAuthRouter(): express.Router {
     res.json(issueFarmerSession(user));
   });
 
-  // Step 2b: verify OTP and create the farmer account
+  // Step 2b: verify OTP and create the account (farmer, or buyer / trader / middleman)
   router.post('/otp/register', async (req: Request, res: Response) => {
     const body = req.body as Record<string, unknown>;
     const phone = normalizeIndianPhone(body.phone);
@@ -264,6 +285,9 @@ export function createAuthRouter(): express.Router {
     const preferredLanguage: LanguageCode = isValidLanguage(body.preferredLanguage)
       ? body.preferredLanguage
       : 'en';
+    const isBuyer = body.role === 'buyer';
+    const businessName = typeof body.businessName === 'string' ? body.businessName.trim() : '';
+    const buyerType: BuyerType = BUYER_TYPES.includes(body.buyerType as BuyerType) ? (body.buyerType as BuyerType) : 'buyer';
 
     if (!phone) {
       res.status(400).json({ error: 'Enter a valid 10-digit mobile number.' });
@@ -275,6 +299,10 @@ export function createAuthRouter(): express.Router {
     }
     if (location.length < 2 || location.length > 100) {
       res.status(400).json({ error: 'Please enter your city or locality.' });
+      return;
+    }
+    if (isBuyer && businessName.length > 100) {
+      res.status(400).json({ error: 'Business name must be under 100 characters.' });
       return;
     }
     const check = await verifyOtp('register', phone, body.otp);
@@ -297,6 +325,20 @@ export function createAuthRouter(): express.Router {
       Number.isFinite(longitude) &&
       Math.abs(latitude) <= 90 &&
       Math.abs(longitude) <= 180;
+
+    if (isBuyer) {
+      const buyer = await createBuyer({
+        name,
+        identifier: phone,
+        location,
+        preferredLanguage,
+        businessName,
+        buyerType,
+        ...(hasCoords ? { latitude, longitude } : {}),
+      });
+      res.status(201).json(issueFarmerSession(buyer));
+      return;
+    }
 
     const user = await createFarmer({
       name,

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import type { Response } from 'express';
 import { requireAuth, requireRole } from '../auth.ts';
@@ -31,6 +32,7 @@ import {
 import {
   analyzePlantImage,
   askFarmingAssistant,
+  extractWeatherPlace,
   detectFarmerQuestionLanguage,
   generateSpeechAudio,
   getBestTimeToSowAdvice,
@@ -47,12 +49,12 @@ import {
   getDetailedMandiPricesForFarmer,
   getSavedLatestPricesSummary,
 } from '../prices.ts';
-import { getRealWeatherForFarmer } from '../weather.ts';
+import { getRealWeatherForFarmer, getWeatherForPlace } from '../weather.ts';
 import { listFertilizers } from '../db.ts';
 import { suggestFertilizers } from '../fertilizerCatalog.ts';
 import { storeImage } from '../cloudinary.ts';
 import { speakWithLive } from '../liveSpeech.ts';
-import type { CropSeason, LanguageCode, SellProfitCosts, SpaceType, WeatherSnapshot } from '../types.ts';
+import type { CropSeason, CropVarietyEntry, LanguageCode, SellProfitCosts, SpaceType, WeatherSnapshot } from '../types.ts';
 
 function parseDataUrlImage(dataUrl: unknown): { mimeType: string; base64: string; cleanUrl: string } | null {
   if (typeof dataUrl !== 'string') return null;
@@ -275,6 +277,41 @@ export function createFarmerRouter(): express.Router {
         ? body.fertilizerReminderEnabled
         : undefined;
 
+    // Varieties shown to buyers: [{ id?, name, landAcres?, quantity?, unit }]
+    let varieties: CropVarietyEntry[] | undefined;
+    if (body.varieties !== undefined) {
+      if (!Array.isArray(body.varieties) || body.varieties.length > 20) {
+        res.status(400).json({ error: 'Too many varieties.' });
+        return;
+      }
+      const amount = (value: unknown, max: number): number | undefined | 'invalid' => {
+        if (value === undefined || value === null || value === '') return undefined;
+        const n = typeof value === 'string' ? Number(value) : value;
+        if (typeof n !== 'number' || !Number.isFinite(n) || n < 0 || n > max) return 'invalid';
+        return Math.round(n * 100) / 100;
+      };
+      varieties = [];
+      for (const raw of body.varieties as Array<Record<string, unknown>>) {
+        const name = typeof raw?.name === 'string' ? raw.name.trim().slice(0, 60) : '';
+        const landAcres = amount(raw?.landAcres, 100_000);
+        const quantity = amount(raw?.quantity, 10_000_000);
+        if (landAcres === 'invalid' || quantity === 'invalid') {
+          res.status(400).json({ error: 'Enter a valid land size and quantity.' });
+          return;
+        }
+        // A row with nothing in it is dropped.
+        if (!name && landAcres === undefined && quantity === undefined) continue;
+        const unit = raw?.unit === 'kg' || raw?.unit === 'ton' ? raw.unit : 'quintal';
+        varieties.push({
+          id: typeof raw?.id === 'string' && raw.id.startsWith('variety-') ? raw.id : `variety-${crypto.randomUUID()}`,
+          name,
+          ...(landAcres !== undefined ? { landAcres } : {}),
+          ...(quantity !== undefined ? { quantity } : {}),
+          unit,
+        });
+      }
+    }
+
     const updated = await updateFarmerMyCrop({
       farmerId: user.id,
       id,
@@ -282,6 +319,8 @@ export function createFarmerRouter(): express.Router {
       sowingDate: typeof body.sowingDate === 'string' ? body.sowingDate : undefined,
       wateringReminderEnabled: nextWatering,
       fertilizerReminderEnabled: nextFertilizer,
+      varieties,
+      availableForSale: typeof body.availableForSale === 'boolean' ? body.availableForSale : undefined,
     });
 
     if (!updated) {
@@ -388,7 +427,22 @@ export function createFarmerRouter(): express.Router {
       return;
     }
     const lang = resolveLanguage(req.query.lang, user.preferredLanguage);
+    const queryText = (value: unknown) => (typeof value === 'string' ? value.trim().slice(0, 80) : '');
+    // ?place=Guntur&district=&state=Andhra Pradesh: weather for a place the farmer named.
+    const place = queryText(req.query.place);
     try {
+      if (place) {
+        const weather = await getWeatherForPlace(
+          { place, district: queryText(req.query.district) || undefined, state: queryText(req.query.state) || undefined },
+          lang
+        );
+        if (!weather) {
+          res.status(404).json({ error: `place_not_found: could not find "${place}". Ask the farmer for the nearest town or district.` });
+          return;
+        }
+        res.json({ weather });
+        return;
+      }
       const weather = await getRealWeatherForFarmer(user, lang);
       res.json({ weather });
     } catch (err) {
@@ -708,11 +762,31 @@ export function createFarmerRouter(): express.Router {
     const recentChat = getChatHistoryForFarmer(user.id);
     const parsedImage =
       typeof body.imageDataUrl === 'string' ? parseDataUrlImage(body.imageDataUrl) : null;
-    let currentWeather: WeatherSnapshot | undefined;
-    try {
-      currentWeather = await getRealWeatherForFarmer(user, language);
-    } catch (weatherError) {
-      console.warn('[KISAN WEATHER CONTEXT]', weatherError);
+    // A weather question about a named place ("Guntur lo repu vana padutunda?") is
+    // answered for that place; otherwise the farmer's own location is used.
+    const [askedPlace, farmWeather] = await Promise.all([
+      extractWeatherPlace({ question, recentChat }),
+      getRealWeatherForFarmer(user, language).catch((weatherError) => {
+        console.warn('[KISAN WEATHER CONTEXT]', weatherError);
+        return undefined;
+      }),
+    ]);
+    let currentWeather: WeatherSnapshot | undefined = farmWeather;
+    let weatherIsForAskedPlace = false;
+    let weatherPlaceNotFound: string | undefined;
+    if (askedPlace) {
+      try {
+        const placeWeather = await getWeatherForPlace(askedPlace, language);
+        if (placeWeather) {
+          currentWeather = placeWeather;
+          weatherIsForAskedPlace = true;
+        } else {
+          weatherPlaceNotFound = askedPlace.place;
+        }
+      } catch (weatherError) {
+        console.warn('[KISAN PLACE WEATHER]', weatherError);
+        weatherPlaceNotFound = askedPlace.place;
+      }
     }
 
     try {
@@ -726,6 +800,8 @@ export function createFarmerRouter(): express.Router {
         imageBase64: parsedImage?.base64,
         mimeType: parsedImage?.mimeType,
         weather: currentWeather,
+        weatherIsForAskedPlace,
+        weatherPlaceNotFound,
       });
 
       const messages = await addChatMessagesForFarmer(user.id, [

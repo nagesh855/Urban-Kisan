@@ -79,7 +79,7 @@ export function FertilizerCards({ suggestions }: { suggestions?: FertilizerSugge
                     <span className="text-gray-600"> · {t('pack')}: {product.packSize}</span>
                     {product.npk && <span className="text-gray-600"> · NPK {product.npk}</span>}
                   </p>
-                  <p className="text-xs text-gray-500">{product.priceNote}</p>
+                  <p className="text-xs text-gray-500">{!product.priceNote || /^approximate shop price$/i.test(product.priceNote) ? PRICE_NOTE[language] : product.priceNote}</p>
                 </div>
               </div>
               <p className="mt-2 text-sm text-gray-700">
@@ -124,3 +124,9 @@ export function FertilizerCards({ suggestions }: { suggestions?: FertilizerSugge
     </section>
   );
 }
+
+const PRICE_NOTE: Record<'te' | 'hi' | 'en', string> = {
+  te: 'సుమారు షాపు ధర',
+  hi: 'लगभग दुकान का दाम',
+  en: 'Approximate shop price',
+};

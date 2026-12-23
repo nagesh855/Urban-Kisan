@@ -52,16 +52,40 @@ export function findCrop(idOrSlug: string): CropGuideItem | undefined {
 
 const normalize = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ');
 
+/** Everyday names farmers use (spoken, or Telugu/Hindi typed in English letters). */
+const CROP_ALIASES: Record<string, string[]> = {
+  tomato: ['tamata', 'tamato', 'tomatoes'],
+  'green-chilli': ['chilli', 'chili', 'chillies', 'mirchi', 'mirapa', 'mirapakaya', 'మిర్చి', 'మిరప', 'మిరప్పకాయ', 'मिर्च'],
+  'spinach-palak': ['spinach', 'palak', 'palakura'],
+  coriander: ['kothimeera', 'dhaniya'],
+  'okra-bhindi': ['okra', 'bhindi', 'bendakaya', 'lady finger', 'ladies finger'],
+  brinjal: ['eggplant', 'vankaya', 'baingan'],
+  'fenugreek-methi': ['fenugreek', 'methi', 'menthi', 'మెంతి'],
+  'mint-pudina': ['mint', 'pudina'],
+  'amaranthus-thotakura': ['amaranthus', 'thotakura'],
+  'curry-leaves': ['karivepaku', 'curry leaf'],
+  'bottle-gourd': ['sorakaya', 'lauki'],
+  'ridge-gourd': ['beerakaya'],
+  'bitter-gourd': ['kakarakaya', 'karela'],
+  'cluster-beans': ['goruchikkudu', 'gavar'],
+  cucumber: ['dosakaya'],
+  radish: ['mullangi', 'mooli'],
+  cauliflower: ['gobi', 'gobhi'],
+  onion: ['ullipaya', 'ulli', 'ఉల్లి'],
+  capsicum: ['shimla mirch', 'bangalore mirchi', 'బెంగళూరు మిర్చి'],
+};
+
 /** Crops from the guide that the text mentions (English, Telugu or Hindi names). */
 export function findCropsInText(text: string, limit = 2): CropGuideItem[] {
   const haystack = ` ${normalize(text)} `;
   const hits: CropGuideItem[] = [];
   for (const item of getCropCatalog()) {
-    const names = [item.slug, item.name.en, item.name.te, item.name.hi]
+    // "Spinach (Palak)" also matches "spinach" and "palak" on their own.
+    const parts = [item.slug, item.name.en, item.name.te, item.name.hi, ...(CROP_ALIASES[item.slug] || [])]
       .filter(Boolean)
-      .map((name) => normalize(name).trim())
-      .filter((name) => name.length >= 2);
-    if (names.some((name) => haystack.includes(name))) hits.push(item);
+      .flatMap((name) => [name, ...name.split(/[()]/)]);
+    const names = parts.map((name) => normalize(name).trim()).filter((name) => name.length >= 2);
+    if (names.some((name) => (/^[a-z ]+$/.test(name) ? haystack.includes(` ${name} `) || haystack.includes(` ${name}s `) : haystack.includes(name)))) hits.push(item);
     if (hits.length >= limit) break;
   }
   return hits;

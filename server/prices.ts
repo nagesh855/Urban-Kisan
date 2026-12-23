@@ -8,6 +8,7 @@ import type {
   PriceHistoryPoint,
   UserRecord,
 } from './types.ts';
+import { localCropName } from '../src/utils/cropNames.ts';
 
 function computeTrendFromEntries(entries: AdminPriceEntry[]): {
   trend: 'rising' | 'falling' | 'stable';
@@ -38,7 +39,9 @@ function buildSellSuggestion(params: {
   maxPrice: number;
   lang: LanguageCode;
 }): { sellSuggestion: 'sell_now' | 'wait'; sellReason: string } {
-  const { cropLabel, trend, changePercent, modalPrice, minPrice, maxPrice, lang } = params;
+  const { trend, changePercent, modalPrice, minPrice, maxPrice, lang } = params;
+  // Admin-typed prices carry an English name: say it in the farmer's language.
+  const cropLabel = localCropName(params.cropLabel, lang);
   const mid = (minPrice + maxPrice) / 2;
   const sellNow = trend === 'rising' || (trend === 'stable' && modalPrice >= mid);
 

@@ -51,7 +51,8 @@ import { useAuth } from './AuthContext';
 import { useLanguage } from './LanguageContext';
 import type { LanguageCode } from '../types';
 import { waitForCameraController } from '../voice/cameraBridge';
-import { listScreenButtons, pressScreenButton } from '../voice/screenControl';
+import { fillScreenField, listScreenButtons, listScreenFields, pressScreenButton, scrollPage } from '../voice/screenControl';
+import { commandReply, parseVoiceCommand, type ParsedCommand } from '../voice/voiceCommands';
 import { startMicReader, type MicReader } from '../voice/micReader';
 
 export type VoiceState = 'idle' | 'listening' | 'processing' | 'speaking' | 'error';
@@ -101,11 +102,19 @@ interface VoiceAssistantValue {
   endConversation: () => void;
   /** Big "tap to talk" button: start talking now (no wake word needed; works offline). */
   startTalking: () => void;
+  /** Opens the full-screen call (the "AI అడగండి" button); starts talking if needed. */
+  openCall: () => void;
 }
 
 const VoiceAssistantContext = createContext<VoiceAssistantValue | undefined>(undefined);
 
 const WELCOME_SESSION_KEY = 'urbankisan:kisan-welcome-played';
+/** Kisan's welcome, in the language the farmer chose. */
+const WELCOME_TEXT: Record<LanguageCode, string> = {
+  te: 'స్వాగతం రైతు గారు! నేను కిసాన్. ఏదైనా అడగాలంటే “హే కిసాన్” అని పిలవండి.',
+  hi: 'स्वागत है किसान जी! मैं किसान हूँ। कुछ भी पूछना हो तो “हे किसान” बोलिए।',
+  en: 'Welcome, farmer! I am Kisan. To ask anything, just say “Hey Kisan”.',
+};
 let welcomePlayedInModule = false;
 
 // ---------------------------------------------------------------- helpers
@@ -193,6 +202,8 @@ export const ACKNOWLEDGEMENT = 'చెప్పండి రైతు గార�
 // After a conversation ends, wait this long before listening for "Kisan" again, and
 // ignore wake detections that come in within it (no duplicate activation).
 const WAKE_COOLDOWN_MS = 2500;
+/** A "Hey Kisan" session (no call screen) ends after this long with nothing said. */
+const BACKGROUND_IDLE_MS = 30000;
 
 const TE_ERRORS = {
   micDenied: 'మైక్రోఫోన్ అనుమతి ఇవ్వలేదు. ఈ సైట్‌కు మైక్ అనుమతి ఇచ్చి, మళ్ళీ "కిసాన్" అని పిలవండి.',
@@ -282,6 +293,9 @@ const PAGES: Record<string, { path: string; farmerOnly: boolean }> = {
   crops: { path: '/crops', farmerOnly: true },
   sowing_advice: { path: '/sow', farmerOnly: true },
   notifications: { path: '/notifications', farmerOnly: true },
+  my_crops: { path: '/crops?tab=my-crops', farmerOnly: true },
+  messages: { path: '/messages', farmerOnly: true },
+  offline_ai: { path: '/offline-ai', farmerOnly: false },
   ask_ai: { path: '/ask-ai', farmerOnly: false },
   login: { path: '/login', farmerOnly: false },
   register: { path: '/register', farmerOnly: false },
@@ -290,15 +304,25 @@ const PAGES: Record<string, { path: string; farmerOnly: boolean }> = {
 // ---------------------------------------------------------------- provider
 
 export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
-  const { language } = useLanguage();
-  const { isAuthenticated, user, authFetch, syncLanguagePreference } = useAuth();
+  const { language, t } = useLanguage();
+  const { isAuthenticated, user, authFetch, syncLanguagePreference, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
   const isAdmin = user?.role === 'admin';
-  const isFarmer = isAuthenticated && !!user && !isAdmin;
-  // The assistant is for farmers and visitors; admins do not get it.
-  const enabled = !isAdmin;
+  const isBuyer = user?.role === 'buyer';
+  const isFarmer = isAuthenticated && !!user && !isAdmin && !isBuyer;
+  // The assistant is for farmers and visitors; admins and buyers do not get it (its
+  // tools use the farmer API).
+  // It also pauses during an in-app audio call with a buyer (CommsContext), so the
+  // wake word does not take the microphone.
+  const [inPhoneCall, setInPhoneCall] = useState(false);
+  useEffect(() => {
+    const onCall = (event: Event) => setInPhoneCall(Boolean((event as CustomEvent<{ active: boolean }>).detail?.active));
+    window.addEventListener('urbankisan:phone-call', onCall);
+    return () => window.removeEventListener('urbankisan:phone-call', onCall);
+  }, []);
+  const enabled = !isAdmin && !isBuyer && !inPhoneCall;
 
   const [voiceState, setVoiceState] = useState<VoiceState>('idle');
   const [messages, setMessages] = useState<VoiceMessage[]>([]);
@@ -307,6 +331,9 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   const [permissionStatus, setPermissionStatus] = useState('Checking microphone permission');
   const [liveStatus, setLiveStatus] = useState('Wake word standby');
   const [active, setActive] = useState(false);
+  // The full-screen call opens only from the "AI అడగండి" button. "Hey Kisan" keeps the
+  // farmer on the current screen so commands (open camera, take photo...) stay visible.
+  const [callScreen, setCallScreen] = useState(false);
   const [wakeStatus, setWakeStatus] = useState<WakeStatus>('starting');
   const [wakeHeard, setWakeHeard] = useState('');
   // Browsers block sound/microphone processing until the page has been tapped once.
@@ -316,8 +343,12 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   });
 
   // Latest values for callbacks that outlive a render (socket, audio, timers).
-  const latest = useRef({ language, isFarmer, authFetch, navigate, syncLanguagePreference });
-  latest.current = { language, isFarmer, authFetch, navigate, syncLanguagePreference };
+  const latest = useRef({ language, isFarmer, authFetch, navigate, syncLanguagePreference, logout, isAuthenticated, t });
+  latest.current = { language, isFarmer, authFetch, navigate, syncLanguagePreference, logout, isAuthenticated, t };
+  /** Actions done in the last few seconds, so Kisan's own command reader and Gemini do not both do one request. */
+  const recentActionsRef = useRef(new Map<string, { source: 'local' | 'ai'; at: number }>());
+  const commandTimerRef = useRef<number | null>(null);
+  const commandTurnRef = useRef('');
 
   const activeRef = useRef(false);
   const mountedRef = useRef(false);
@@ -591,6 +622,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   const endSession = (failure?: string, options?: { keepMessages?: boolean }) => {
     activeRef.current = false;
     setActive(false);
+    setCallScreen(false);
     releaseResources();
     setLiveStatus('Disconnected');
     setPermissionStatus('Session ended');
@@ -613,13 +645,27 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
 
   // ------------------------------------------------------------ app-control tools
 
-  const runTool = async (name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
+  const ACTION_TOOLS = new Set(['open_page', 'logout', 'go_back', 'press_button', 'open_camera', 'take_photo', 'close_camera', 'scroll_page', 'fill_field']);
+
+  const runTool = async (name: string, args: Record<string, unknown>, source: 'local' | 'ai' = 'ai'): Promise<Record<string, unknown>> => {
+    // The same request heard by Kisan's command reader and by Gemini is done once.
+    if (ACTION_TOOLS.has(name)) {
+      const key = name === 'open_page' ? `open_page:${String(args.page || '')}` : name;
+      const recent = recentActionsRef.current.get(key);
+      if (recent && recent.source !== source && Date.now() - recent.at < 6000) {
+        return { ok: true, note: 'Already done just now.' };
+      }
+      recentActionsRef.current.set(key, { source, at: Date.now() });
+    }
     const {
       isFarmer: farmer,
       authFetch: fetchWithAuth,
       navigate: go,
       language: lang,
       syncLanguagePreference,
+      logout: signOut,
+      isAuthenticated: signedIn,
+      t: translate,
     } = latest.current;
     const needLogin = () => {
       go('/login');
@@ -653,9 +699,24 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         const page = PAGES[String(args.page || '')];
         if (!page) return { ok: false, error: 'Unknown page.', pages: Object.keys(PAGES) };
         if (page.farmerOnly && !farmer) return needLogin();
+        const onCropsPage = window.location.pathname === '/crops';
         go(page.path);
+        // The crops page keeps its tab when only the address changes: press the tab too.
+        if (onCropsPage && (args.page === 'my_crops' || args.page === 'crops')) {
+          window.setTimeout(() => pressScreenButton(translate(args.page === 'my_crops' ? 'myCropsTabTitle' : 'cropGuideTabTitle')), 150);
+        }
         return { ok: true, opened: args.page };
       }
+      case 'logout': {
+        if (!signedIn) return { ok: true, note: 'The farmer is already logged out.' };
+        signOut();
+        go('/login');
+        return { ok: true, note: 'Logged out. The login page is open.' };
+      }
+      case 'scroll_page':
+        return scrollPage(String(args.direction || 'down'));
+      case 'fill_field':
+        return fillScreenField(String(args.label || ''), String(args.value ?? ''));
       case 'open_camera':
       case 'take_photo': {
         if (!farmer) return needLogin();
@@ -690,10 +751,16 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       case 'press_button':
         return pressScreenButton(String(args.label || ''));
       case 'list_screen_buttons':
-        return { page: window.location.pathname, buttons: listScreenButtons() };
+        return { page: window.location.pathname, buttons: listScreenButtons(), textBoxes: listScreenFields() };
       case 'get_weather': {
         if (!farmer) return needLogin();
-        const response = await fetchWithAuth(`/api/farmer/weather?lang=${encodeURIComponent(lang)}`);
+        // A place the farmer named ("Guntur lo vana?") gets that place's weather.
+        const weatherQuery = new URLSearchParams({ lang });
+        for (const key of ['place', 'district', 'state'] as const) {
+          const value = typeof args[key] === 'string' ? String(args[key]).trim() : '';
+          if (value) weatherQuery.set(key, value);
+        }
+        const response = await fetchWithAuth(`/api/farmer/weather?${weatherQuery.toString()}`);
         const data = (await response.json()) as {
           weather?: {
             location: string;
@@ -746,6 +813,25 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       default:
         return { ok: false, error: `Unknown tool ${name}.` };
     }
+  };
+
+  /**
+   * Kisan's own command reader: a clear app command ("డాష్‌బోర్డ్‌కి వెళ్ళు", "logout")
+   * is done at once. Returns null for questions (and for a button that is not on screen,
+   * so the AI can still try).
+   */
+  const runLocalCommand = async (text: string): Promise<{ command: ParsedCommand; result: Record<string, unknown> } | null> => {
+    const command = parseVoiceCommand(text);
+    if (!command) return null;
+    let result: Record<string, unknown>;
+    try {
+      result = await runTool(command.tool, command.args, 'local');
+    } catch (err) {
+      result = { ok: false, error: err instanceof Error ? err.message : 'Action failed.' };
+    }
+    console.info('[Kisan] command', text, '->', command, result);
+    if (command.tool === 'press_button' && result.ok === false) return null;
+    return { command, result };
   };
 
   const handleToolCalls = async (socket: WebSocket, calls: NonNullable<LiveSocketMessage['calls']>) => {
@@ -812,7 +898,10 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
           // Give the recognizer a moment to release the microphone for the live session.
           window.setTimeout(() => startConversationRef.current(heard), 300);
         },
-        (text) => setWakeHeard(text)
+        (text) => {
+          console.info('[Kisan] heard:', text);
+          setWakeHeard(text);
+        }
       );
       wakeRef.current = { stream: new MediaStream(), reader: { stop: listener.stop, context: null } };
       setPermissionStatus('Microphone permission granted');
@@ -1015,6 +1104,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       }
       if (played) {
         welcomePlayedInModule = true;
+        // Already greeted in this session: just listen for "Kisan".
+        if (!activeRef.current && !wakeRef.current) startWakeRef.current();
         return;
       }
 
@@ -1023,6 +1114,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       if (context.state === 'suspended') {
         welcomeRequestRef.current = false;
         setNeedsTap(true);
+        // Sound needs a tap first, but listening for "Kisan" does not.
+        if (!activeRef.current && !wakeRef.current) startWakeRef.current();
         return;
       }
 
@@ -1035,13 +1128,14 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       stopWake();
       welcomePlayingRef.current = true;
       setVoiceState('speaking');
-      if (!navigator.onLine) throw new Error('Offline: using the phone voice.');
+      // The app speaks the welcome with the phone voice: instant, and works offline.
+      if (isNativeApp || !navigator.onLine) throw new Error('Using the phone voice for the welcome.');
       const response = await fetch('/api/public-ai/speech', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          text: 'స్వాగతం రైతు గారు! నేను కిసాన్. మీకు ఏ విధంగా సహాయం చేయగలను?',
-          language: 'te',
+          text: WELCOME_TEXT[latest.current.language],
+          language: latest.current.language,
         }),
       });
       if (!response.ok) throw new Error('Welcome voice request failed.');
@@ -1074,8 +1168,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       welcomeRequestRef.current = false;
       welcomePlayingRef.current = false;
       speakWithBrowserFallback(
-        'స్వాగతం రైతు గారు! నేను కిసాన్. మీకు ఏ విధంగా సహాయం చేయగలను?',
-        'te',
+        WELCOME_TEXT[latest.current.language],
+        latest.current.language,
         () => {
           welcomePlayingRef.current = false;
           welcomePlayedInModule = true;
@@ -1115,6 +1209,10 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
           endSession(failure, { keepMessages: Boolean(failure) });
         },
         isStopPhrase: (text) => isStopPhrase(text) || isGoodbye(text),
+        runCommand: async (text) => {
+          const handled = await runLocalCommand(text);
+          return handled ? commandReply(handled.command, handled.result, sessionLanguage) : null;
+        },
       },
       options.history
     );
@@ -1205,6 +1303,28 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       isExactKisanWakeText(wakeText) || !remainder
         ? null
         : remainder;
+
+    if (pendingFirstTurnRef.current) {
+      const handled = await runLocalCommand(pendingFirstTurnRef.current);
+      if (handled) {
+        pendingFirstTurnRef.current = null;
+        const lang = latest.current.language;
+        const reply = commandReply(handled.command, handled.result, lang);
+        let resumed = false;
+        const resume = () => {
+          if (resumed) return;
+          resumed = true;
+          if (!activeRef.current) {
+            setVoiceState('idle');
+            startWakeRef.current();
+          }
+        };
+        setVoiceState('speaking');
+        speakWithBrowserFallback(reply, lang, resume);
+        window.setTimeout(resume, 7000);
+        return;
+      }
+    }
 
     // No internet (or the farmer chose "Phone AI"): talk through the phone's own model.
     if (isNativeApp && (await shouldUsePhoneAi())) {
@@ -1369,6 +1489,16 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
           endSession();
           return;
         }
+        // App commands: once the farmer pauses, do a clear command at once (Gemini may also
+        // call the same tool; runTool does it only once).
+        if (commandTimerRef.current !== null) window.clearTimeout(commandTimerRef.current);
+        commandTimerRef.current = window.setTimeout(() => {
+          commandTimerRef.current = null;
+          const turnText = inputTurnTextRef.current.trim();
+          if (!activeRef.current || !turnText || commandTurnRef.current === turnText) return;
+          commandTurnRef.current = turnText;
+          void runLocalCommand(turnText);
+        }, 900);
         // Goodbye ("సరే ఉంటాను", "బై", "ధన్యవాదములు", "thank you"): end once the farmer stops there.
         clearGoodbyeTimer();
         if (isGoodbye(text)) {
@@ -1508,6 +1638,11 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       switchToBackupVoice('typed question while Gemini Live was not ready');
       return;
     }
+    // A typed app command is done at once; Gemini still answers (and does not repeat it).
+    if (parseVoiceCommand(cleanText)) {
+      commandTurnRef.current = cleanText;
+      void runLocalCommand(cleanText);
+    }
     awaitingResponseRef.current = true;
     playedAudioChunksRef.current.clear();
     lastOutputChunkRef.current = '';
@@ -1573,6 +1708,17 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled]);
 
+  // Background ("Hey Kisan") sessions end on their own after a quiet spell, then Kisan
+  // waits for its name again. The call screen stays open until the farmer ends it.
+  useEffect(() => {
+    if (!active || callScreen) return;
+    const timer = window.setTimeout(() => {
+      if (activeRef.current) endSession();
+    }, BACKGROUND_IDLE_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, callScreen, messages, voiceState]);
+
   const value: VoiceAssistantValue = {
     voiceState,
     active,
@@ -1587,6 +1733,14 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     sendText,
     endConversation: () => {
       if (activeRef.current) endSession();
+    },
+    openCall: () => {
+      setNeedsTap(false);
+      setCallScreen(true);
+      ensurePlaybackAudio();
+      if (activeRef.current) return;
+      stopWake();
+      startConversationRef.current('Kisan');
     },
     startTalking: () => {
       setNeedsTap(false);
@@ -1604,7 +1758,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   return (
     <VoiceAssistantContext.Provider value={value}>
       {children}
-      {enabled && active && (
+      {enabled && active && !callScreen && <KisanCaption voiceState={voiceState} messages={messages} raised={raised} />}
+      {enabled && active && callScreen && (
         <KisanCallScreen
           voiceState={voiceState}
           messages={messages}
@@ -1620,7 +1775,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         <UrbanFarmingAssistant
           voiceState={voiceState}
           active={active}
-          big={active}
+          big={active && callScreen}
           getOutputLevel={getOutputLevel}
           raised={raised}
           onActivate={() => {
@@ -1643,4 +1798,20 @@ export function useVoiceAssistant(): VoiceAssistantValue {
   const context = useContext(VoiceAssistantContext);
   if (!context) throw new Error('useVoiceAssistant must be used inside VoiceAssistantProvider');
   return context;
+}
+
+/** Small bubble above the avatar during a "Hey Kisan" session: what Kisan is doing or said. */
+function KisanCaption({ voiceState, messages, raised }: { voiceState: string; messages: { role: string; text: string }[]; raised: boolean }) {
+  const last = [...messages].reverse().find((m) => m.text && m.text !== '…');
+  const status = voiceState === 'listening' ? '🎤 …' : voiceState === 'processing' ? '⏳ …' : '';
+  const text = last ? (last.role === 'user' ? `🗣 ${last.text}` : last.text) : status;
+  if (!text) return null;
+  return (
+    <div
+      aria-live="polite"
+      className={`fixed right-4 z-40 max-w-[78vw] sm:max-w-sm rounded-2xl bg-white/95 px-4 py-2.5 text-[15px] leading-snug text-[#2b1d14] shadow-lg ring-1 ring-black/5 ${raised ? 'bottom-[15rem]' : 'bottom-[6.5rem]'}`}
+    >
+      <p className="line-clamp-4">{text}</p>
+    </div>
+  );
 }
