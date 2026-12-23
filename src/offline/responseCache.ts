@@ -67,3 +67,42 @@ function pruneCache(): void {
   entries.sort((a, b) => a.savedAt - b.savedAt);
   entries.slice(0, Math.ceil(entries.length / 2)).forEach((entry) => localStorage.removeItem(entry.key));
 }
+
+/**
+ * Saved copy of the same page in any language (e.g. the dashboard saved in Telugu when
+ * the app now asks for English): better than an empty screen offline.
+ */
+export function readCachedAnyLanguage(url: string): { body: string; savedAt: number } | null {
+  const exact = readCachedText(url);
+  if (exact) return exact;
+  const wanted = withoutLanguage(cacheKey(url));
+  let best: { body: string; savedAt: number } | null = null;
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const stored = localStorage.key(i);
+    if (!stored?.startsWith(PREFIX)) continue;
+    if (withoutLanguage(stored.slice(PREFIX.length)) !== wanted) continue;
+    const hit = readCachedText(stored.slice(PREFIX.length));
+    if (hit && (!best || hit.savedAt > best.savedAt)) best = hit;
+  }
+  return best;
+}
+
+/** "/api/x?lang=te&q=1" -> "/api/x?q=1": the same page in another language matches. */
+function withoutLanguage(key: string): string {
+  const [path, query = ''] = key.split('?');
+  const params = new URLSearchParams(query);
+  params.delete('lang');
+  params.sort();
+  const rest = params.toString();
+  return rest ? `${path}?${rest}` : path;
+}
+
+/** Forget one farmer's saved pages (on logout, so the next farmer never sees them). */
+export function clearCachedPrefix(pathPrefix: string): void {
+  const doomed: string[] = [];
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const key = localStorage.key(i);
+    if (key?.startsWith(PREFIX + pathPrefix)) doomed.push(key);
+  }
+  doomed.forEach((key) => localStorage.removeItem(key));
+}

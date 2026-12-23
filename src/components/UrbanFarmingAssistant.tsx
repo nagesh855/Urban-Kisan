@@ -33,8 +33,10 @@ type Props = {
   getOutputLevel?: () => number | null;
   /** Tap on the avatar: start a conversation. */
   onActivate?: () => void;
-  /** Sit higher (above the farmer pages' bottom navigation and "AI Copilot" button). */
+  /** Sit higher (above the farmer pages' bottom navigation). */
   raised?: boolean;
+  /** During a conversation Kisan's face is shown large in the middle, like a video call. */
+  big?: boolean;
 };
 
 const ASSET_DIR = '/image/avatar';
@@ -65,7 +67,7 @@ const GLOW_IDLE_CLASS = 'ufa-avatar-breathe';
 const glowShadow = (strength: number) =>
   `0 0 ${12 + strength * 14}px ${2 + strength * 4}px rgba(34,197,94,${0.45 + strength * 0.4})`;
 
-export default function UrbanFarmingAssistant({ voiceState, active = false, getOutputLevel, onActivate, raised = false }: Props) {
+export default function UrbanFarmingAssistant({ voiceState, active = false, getOutputLevel, onActivate, raised = false, big = false }: Props) {
   type FarmerPhase = 'hidden' | 'entering' | 'listening' | 'thinking' | 'speaking' | 'exiting';
   const [phase, setPhase] = useState<FarmerPhase>('hidden');
   const wasActiveRef = useRef(false);
@@ -207,7 +209,11 @@ export default function UrbanFarmingAssistant({ voiceState, active = false, getO
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') onActivate?.();
       }}
-      className={`fixed right-5 z-[70] h-20 w-20 cursor-pointer overflow-hidden rounded-full bg-black ${raised ? 'bottom-[9.5rem]' : 'bottom-5'} ${GLOW_IDLE_CLASS} kisan-circular ${
+      className={`fixed z-[70] cursor-pointer overflow-hidden rounded-full bg-black transition-all duration-500 ${
+        big
+          ? 'inset-x-0 mx-auto top-[9vh] h-52 w-52 sm:h-64 sm:w-64'
+          : `right-5 h-20 w-20 ${raised ? 'bottom-[9.5rem]' : 'bottom-5'}`
+      } ${GLOW_IDLE_CLASS} kisan-circular ${
         phase === 'hidden' ? 'kisan-circular-hidden' : ''
       } ${phase === 'entering' ? 'kisan-circular-entering' : ''} ${
         phase === 'exiting' ? 'kisan-circular-exiting' : ''

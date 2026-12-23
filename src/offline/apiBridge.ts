@@ -14,7 +14,7 @@ import { getAiMode, isPhoneAiReady, shouldUsePhoneAi } from './offlineAi';
 // so they do not slow down the first screen.
 const handlers = () => import('./handlers');
 const knowledge = () => import('./knowledge');
-import { readCachedText, writeCachedText } from './responseCache';
+import { readCachedText, writeCachedText, readCachedAnyLanguage, clearCachedPrefix } from './responseCache';
 import type { CropGuideItem } from '../types';
 
 const DEFAULT_ORIGIN = 'https://urbankisan-ai.onrender.com';
@@ -76,7 +76,7 @@ async function runOnPhone(path: string, handler: AiHandler, body: Json): Promise
 
 /** Offline answers for GET routes: saved copy first, then the bundled crop guide. */
 async function offlineGet(path: string, search: string): Promise<Response> {
-  const cached = readCachedText(path + search);
+  const cached = readCachedAnyLanguage(path + search);
   if (cached) return new Response(cached.body, { status: 200, headers: { 'Content-Type': 'application/json', 'X-UrbanKisan-Cache': String(cached.savedAt) } });
 
   if (path === '/api/farmer/crop-guide') {
@@ -101,9 +101,14 @@ async function offlineGet(path: string, search: string): Promise<Response> {
   if (path === '/api/farmer/fertilizers') return json({ fertilizers: (await handlers()).offlineFertilizerCatalog() });
   if (path === '/api/farmer/notifications/unread-count') return json({ count: 0, unreadCount: 0 });
   if (path === '/api/farmer/my-crops' || path === '/api/farmer/scans' || path === '/api/farmer/sell-profit/history') {
-    return json({ crops: [], scans: [], history: [], items: [] });
+    return json({ crops: [], myCrops: [], scans: [], history: [], items: [], notifications: [] });
   }
   return json({ error: OFFLINE_ERROR, offline: true }, 503);
+}
+
+function authorizationOf(init?: RequestInit): string | undefined {
+  const headers = new Headers(init?.headers);
+  return headers.get('Authorization') || undefined;
 }
 
 function readBody(init?: RequestInit): Json {
@@ -115,12 +120,76 @@ function readBody(init?: RequestInit): Json {
   }
 }
 
+import { canQueue, flushOutbox, queueWrite } from './outbox';
+
 let installed = false;
+let primedFor = '';
+
+/**
+ * Right after login (and whenever the internet comes back) quietly saves every farmer
+ * page, so all of them open offline later, even pages the farmer never visited online.
+ */
+export async function primeOfflineCache(token: string, language: string): Promise<void> {
+  if (!isNativeApp || !navigator.onLine || !token) return;
+  const stamp = `${token.slice(-12)}:${language}:${new Date().toISOString().slice(0, 13)}`;
+  if (primedFor === stamp) return; // at most once an hour per farmer and language
+  primedFor = stamp;
+  const lang = encodeURIComponent(language);
+  const pages = [
+    `/api/farmer/dashboard?lang=${lang}`,
+    `/api/farmer/weather?lang=${lang}`,
+    `/api/farmer/prices?lang=${lang}`,
+    '/api/farmer/my-crops',
+    '/api/farmer/crops',
+    '/api/farmer/crop-guide',
+    '/api/farmer/fertilizers',
+    '/api/farmer/notifications',
+    '/api/farmer/scans',
+    '/api/farmer/sell-profit/history',
+  ];
+  for (const page of pages) {
+    try {
+      // Goes through the bridge above, which saves each good answer.
+      await window.fetch(page, { headers: { Authorization: `Bearer ${token}` } });
+    } catch {
+      // Best effort: skip a page that fails.
+    }
+  }
+}
+
+/** Logout: remove the farmer's saved pages from this phone. */
+export function forgetFarmerPages(): void {
+  primedFor = '';
+  clearCachedPrefix('/api/farmer/');
+}
+
+/**
+ * The free server sleeps after ~15 minutes and needs ~30 s to wake. Wake it as soon as the
+ * app opens (while the farmer is still looking at the first screen) and keep it awake
+ * while the app is in use, so "Kisan" answers fast.
+ */
+function keepServerAwake(nativeFetch: typeof fetch): void {
+  const ping = () => {
+    if (!navigator.onLine || document.hidden) return;
+    void nativeFetch(`${API_ORIGIN}/api/health`, { cache: 'no-store' }).catch(() => undefined);
+  };
+  ping();
+  window.setInterval(ping, 10 * 60 * 1000);
+  window.addEventListener('online', ping);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) ping();
+  });
+}
 
 export function installApiBridge(): void {
   if (!isNativeApp || installed) return;
   installed = true;
   const nativeFetch = window.fetch.bind(window);
+  keepServerAwake(nativeFetch);
+  // Send changes saved while offline: now (if online) and whenever the internet returns.
+  const flush = () => void flushOutbox(nativeFetch, API_ORIGIN);
+  window.setTimeout(flush, 3000);
+  window.addEventListener('online', () => window.setTimeout(flush, 1500));
 
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -150,6 +219,7 @@ export function installApiBridge(): void {
     if (!navigator.onLine) {
       if (aiHandler && getAiMode() !== 'cloud' && (await isPhoneAiReady())) return runOnPhone(path, aiHandler, readBody(init));
       if (method === 'GET') return offlineGet(path, search);
+      if (canQueue(method, path)) return queueWrite(method, path, typeof init?.body === 'string' ? init.body : undefined, authorizationOf(init));
       return json({ error: OFFLINE_ERROR, offline: true }, 503);
     }
 
@@ -172,6 +242,11 @@ export function installApiBridge(): void {
         });
       }
 
+      // Server waking up or failing (Render returns 502 while it starts): show the saved copy.
+      if (method === 'GET' && response.status >= 500 && readCachedAnyLanguage(path + search)) {
+        return offlineGet(path, search);
+      }
+
       // Gemini failed (quota, outage): let the phone answer instead.
       if (aiHandler && response.status >= 500 && getAiMode() !== 'cloud' && (await isPhoneAiReady())) {
         return runOnPhone(path, aiHandler, readBody(init));
@@ -182,6 +257,7 @@ export function installApiBridge(): void {
       if (init?.signal?.aborted) throw err;
       if (aiHandler && getAiMode() !== 'cloud' && (await isPhoneAiReady())) return runOnPhone(path, aiHandler, readBody(init));
       if (method === 'GET') return offlineGet(path, search);
+      if (canQueue(method, path)) return queueWrite(method, path, typeof init?.body === 'string' ? init.body : undefined, authorizationOf(init));
       return json({ error: OFFLINE_ERROR, offline: true }, 503);
     }
   };

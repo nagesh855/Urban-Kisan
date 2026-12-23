@@ -3,8 +3,8 @@ import type { ReactNode } from 'react';
 import { useLanguage } from './LanguageContext';
 import type { LanguageCode, PublicUser } from '../types';
 import { readJsonResponse } from '../utils/http';
-import { isNativeApp } from '../native/platform';
 import { clearStoredSession, loadStoredSession, saveStoredSession } from '../native/sessionStore';
+import { forgetFarmerPages, primeOfflineCache } from '../offline/apiBridge';
 
 interface RegisterPayload {
   name: string;
@@ -41,16 +41,14 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  // Token held strictly in JS/React memory (never localStorage/sessionStorage)
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<PublicUser | null>(null);
-  const { setLanguage } = useLanguage();
-  // In the Android app the session is kept in app-private storage so farmers stay
-  // logged in between app opens. The browser keeps the token in memory only.
-  const [sessionRestored, setSessionRestored] = useState(!isNativeApp);
+  const { language, setLanguage } = useLanguage();
+  // Farmers stay logged in until they press Logout: the session is saved in app-private
+  // storage on Android and in this browser's storage on the web (Capacitor Preferences).
+  const [sessionRestored, setSessionRestored] = useState(false);
 
   useEffect(() => {
-    if (!isNativeApp) return;
     void loadStoredSession()
       .then((stored) => {
         if (stored) {
@@ -62,14 +60,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!isNativeApp || !sessionRestored) return;
+    if (!sessionRestored) return;
     if (token && user) void saveStoredSession({ token, user });
     else void clearStoredSession();
   }, [token, user, sessionRestored]);
 
+  // Android app: save every farmer page for offline use after login and whenever the
+  // internet comes back.
+  useEffect(() => {
+    if (!token || user?.role !== 'farmer') return;
+    const prime = () => void primeOfflineCache(token, language);
+    const timer = window.setTimeout(prime, 2500);
+    window.addEventListener('online', prime);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('online', prime);
+    };
+  }, [token, user?.role, language]);
+
   const logout = useCallback(() => {
     setToken(null);
     setUser(null);
+    forgetFarmerPages();
   }, []);
 
   const authFetch = useCallback(

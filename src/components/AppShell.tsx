@@ -15,8 +15,8 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { isNativeApp } from '../native/platform';
 import type { AppRoute, LanguageCode } from '../types';
-import { AskAiPage } from '../pages/AskAiPage';
 import { WeatherAlertCenter } from './WeatherAlertCenter';
+import { OfflineBanner } from './OfflineBanner';
 
 interface AppShellProps {
   children: ReactNode;
@@ -35,7 +35,6 @@ export function AppShell({ children }: AppShellProps) {
   const { language, t } = useLanguage();
   const { user, isAuthenticated, logout, syncLanguagePreference, authFetch } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
-  const [copilotOpen, setCopilotOpen] = useState(false);
 
   const loadUnreadCount = useCallback(async () => {
     if (!isAuthenticated || user?.role !== 'farmer') {
@@ -146,7 +145,6 @@ export function AppShell({ children }: AppShellProps) {
     { route: '/admin/analytics', label: t('navAdminAnalytics') },
   ];
 
-  const showFloatingAskAi = isFarmer && currentRoute !== '/ask-ai';
 
   return (
     <div className="min-h-screen bg-[#faf6f0] text-[#2b1d14] flex flex-col">
@@ -307,43 +305,12 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Main Content */}
       <main className={`flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 ${isFarmer ? 'pb-28' : 'pb-12'}`}>
+        <OfflineBanner />
         {isFarmer && <WeatherAlertCenter />}
         {children}
       </main>
 
-      {/* Big Floating Microphone "Ask AI" Button (Farmer Dashboard & Pages) */}
-      {showFloatingAskAi && (
-        <button
-          type="button"
-          onClick={() => setCopilotOpen(true)}
-          aria-label="Open AI Copilot" 
-          className="fixed bottom-20 right-4 sm:right-6 z-30 min-h-[56px] px-5 py-3 rounded-full bg-green-700 hover:bg-green-800 active:scale-[0.98] text-white font-bold text-base flex items-center gap-2.5 shadow-lg shadow-green-950/25 transition-all whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-800"
-        >
-          <Mic className="w-6 h-6 shrink-0" aria-hidden="true" />
-          <span>AI Copilot</span>
-        </button>
-      )}
-
-      {copilotOpen && isFarmer && (
-        <div className="fixed inset-0 z-[60] bg-black/45 p-2 sm:p-5 flex items-end sm:items-center justify-center">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-label="UrbanKisan AI Copilot"
-            className="relative w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-3xl bg-[#faf6f0] p-3 sm:p-5 shadow-2xl"
-          >
-            <button
-              type="button"
-              onClick={() => setCopilotOpen(false)}
-              aria-label="Close AI Copilot"
-              className="sticky top-0 ml-auto z-10 w-11 h-11 rounded-full bg-white border border-emerald-950/15 text-[#2b1d14] flex items-center justify-center shadow"
-            >
-              <X className="w-5 h-5" aria-hidden="true" />
-            </button>
-            <AskAiPage embedded />
-          </section>
-        </div>
-      )}
+      {/* Kisan is called by voice ("Hey Kisan"); the call screen is app-wide (VoiceAssistantProvider). */}
 
       {/* Consistent Bottom Navigation (Farmer only, after login) */}
       {isFarmer && (

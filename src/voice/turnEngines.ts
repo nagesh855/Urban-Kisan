@@ -8,7 +8,7 @@ import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { nativeSpeak, nativeStopSpeaking } from '../native/nativeSpeech';
 import { isNativeApp } from '../native/platform';
 import type { LanguageCode } from '../types';
-import { cancelPhoneAi, getAiMode, isPhoneAiReady } from '../offline/offlineAi';
+import { cancelPhoneAi, getAiMode, isPhoneAiReady, listenOnPhone, stopPhoneListening } from '../offline/offlineAi';
 import type { OfflineChatTurn } from '../offline/handlers';
 
 const offlineAsk: typeof import('../offline/handlers').offlineAsk = async (params) => (await import('../offline/handlers')).offlineAsk(params);
@@ -29,13 +29,29 @@ const localeOf = (lang: LanguageCode) => (lang === 'te' ? 'te-IN' : lang === 'hi
 
 // ------------------------------------------------------------------ listening
 
+let nativeListenActive = false;
+
 async function listenNative(language: LanguageCode): Promise<string> {
+  // Never run two recognitions at once (the second one breaks both).
+  if (nativeListenActive) await SpeechRecognition.stop().catch(() => undefined);
+  nativeListenActive = true;
   try {
     const result = await SpeechRecognition.start({ language: localeOf(language), maxResults: 1, partialResults: false, popup: false });
     return result?.matches?.[0]?.trim() || '';
   } catch {
     return '';
+  } finally {
+    nativeListenActive = false;
   }
+}
+
+/**
+ * Offline: the phone model listens (any language, Telugu included). Android's own
+ * recognizer needs a downloaded offline pack per language and has none for Telugu.
+ */
+async function listenOffline(language: LanguageCode): Promise<string> {
+  if (await isPhoneAiReady()) return listenOnPhone(language);
+  return listenNative(language);
 }
 
 type BrowserRecognition = {
@@ -160,7 +176,10 @@ async function listenByRecording(): Promise<string> {
 }
 
 function stopListening() {
-  if (isNativeApp) void SpeechRecognition.stop().catch(() => undefined);
+  if (isNativeApp) {
+    void SpeechRecognition.stop().catch(() => undefined);
+    stopPhoneListening();
+  }
   try {
     activeBrowserRecognition?.abort();
   } catch {
@@ -253,7 +272,7 @@ export const cloudTurnEngine: TurnVoiceEngine = {
 export const phoneTurnEngine: TurnVoiceEngine = {
   label: 'Phone AI (offline)',
   ask: (question, language, history, onToken) => offlineAsk({ question, language, history, onToken }),
-  listen: listenNative,
+  listen: listenOffline,
   speak,
   stopAll: sharedStop,
 };

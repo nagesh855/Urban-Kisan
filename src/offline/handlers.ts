@@ -76,6 +76,26 @@ const NO_MARKDOWN = 'Use short simple sentences. Do not use markdown symbols lik
 
 // ------------------------------------------------------------- plant scan
 
+/**
+ * The small phone model sometimes invents chemicals or gives the wrong type (in testing
+ * it called the insecticide chlorpyrifos a fungicide). Offline we keep a chemical only
+ * when it is a common, correct choice for that kind of problem.
+ */
+const SAFE_CHEMICALS: Record<'disease' | 'pest', RegExp> = {
+  disease: /mancozeb|copper oxychloride|carbendazim|hexaconazole|azoxystrobin|propiconazole|wettable sulph|sulfur|sulphur|metalaxyl|chlorothalonil|tebuconazole/i,
+  pest: /imidacloprid|thiamethoxam|spinosad|emamectin|acetamiprid|abamectin|fipronil|neem|azadirachtin|dimethoate|bt\b|bacillus thuringiensis/i,
+};
+const SAFETY_NOTE = 'Wear gloves and a mask. Follow the label dose. Ask a local agriculture officer before using.';
+
+function checkedChemicals(items: PlantScanResult['chemical_treatment'], category: string): PlantScanResult['chemical_treatment'] {
+  const allowed = category === 'disease' || category === 'pest' ? SAFE_CHEMICALS[category] : null;
+  if (!allowed) return [];
+  return items
+    .filter((item) => allowed.test(item.name))
+    .slice(0, 2)
+    .map((item) => ({ ...item, precautions: item.precautions ? `${item.precautions} ${SAFETY_NOTE}` : SAFETY_NOTE }));
+}
+
 export async function offlinePlantScan(body: Json): Promise<{ result: PlantScanResult; savedRecord: null; fertilizers: FertilizerSuggestion[] }> {
   const profile = await farmerProfile();
   const language = asLanguage(body.language, profile.language);
@@ -112,9 +132,10 @@ Reply with ONLY this JSON:
     cause: parsed.cause || '',
     severity: severity === 'high' || severity === 'medium' || severity === 'low' ? severity : 'low',
     organic_treatment: Array.isArray(parsed.organic_treatment) ? parsed.organic_treatment.filter(Boolean) : [],
-    chemical_treatment: Array.isArray(parsed.chemical_treatment)
-      ? parsed.chemical_treatment.filter((item) => item && item.name)
-      : [],
+    chemical_treatment: checkedChemicals(
+      Array.isArray(parsed.chemical_treatment) ? parsed.chemical_treatment.filter((item) => item && typeof item.name === 'string') : [],
+      typeof category === 'string' ? category : ''
+    ),
     prevention: Array.isArray(parsed.prevention) ? parsed.prevention.filter(Boolean) : [],
   };
   const fertilizers = result.isPlantClear

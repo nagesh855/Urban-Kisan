@@ -1,3 +1,4 @@
+import type { LanguageCode } from '../types';
 /**
  * On-phone farming AI (Gemma 4 E2B running inside the Android app via LiteRT-LM).
  *
@@ -47,6 +48,11 @@ interface OfflineAiPlugin {
     maxTokens?: number;
   }): Promise<{ text: string; backend: string }>;
   cancel(): Promise<void>;
+  listen(options: { language: LanguageCode; maxMs?: number; silenceMs?: number }): Promise<{ text: string }>;
+  stopListening(): Promise<void>;
+  speechPackStatus(options: { locale: string }): Promise<{ supported: boolean; installed: boolean; pending: boolean }>;
+  downloadSpeechPack(options: { locale: string }): Promise<{ started: boolean }>;
+  addListener(event: 'listenState', fn: (data: { state: 'listening' | 'transcribing' }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'token', fn: (data: { requestId: string; text: string }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'downloadProgress', fn: (data: DownloadProgress) => void): Promise<PluginListenerHandle>;
 }
@@ -142,6 +148,30 @@ export async function generateOnPhone(options: GenerateOptions): Promise<string>
   }
 }
 
+/**
+ * Offline speech-to-text: records one utterance and the phone model writes it down.
+ * Works in Telugu, which Android's own offline recognizer cannot do. '' when silent.
+ */
+export async function listenOnPhone(
+  language: LanguageCode,
+  onState?: (state: 'listening' | 'transcribing') => void
+): Promise<string> {
+  if (!isNativeApp) return '';
+  const handle = onState ? await OfflineAi.addListener('listenState', (data) => onState(data.state)) : null;
+  try {
+    const { text } = await OfflineAi.listen({ language });
+    return cleanModelText(text || '');
+  } catch {
+    return '';
+  } finally {
+    void handle?.remove();
+  }
+}
+
+export function stopPhoneListening(): void {
+  if (isNativeApp) void OfflineAi.stopListening().catch(() => undefined);
+}
+
 export function cancelPhoneAi(): void {
   if (isNativeApp) void OfflineAi.cancel().catch(() => undefined);
 }
@@ -193,6 +223,49 @@ export function extractJson<T>(raw: string): Partial<T> | null {
 
 let warming: Promise<void> | null = null;
 
+const BACKEND_KEY = 'urbankisan:ai-backend';
+type Backend = 'gpu' | 'cpu';
+
+/** The faster chip on this phone, measured once (GPU wins on flagships, CPU often on mid-range phones). */
+export function preferredBackend(): Backend | null {
+  const value = localStorage.getItem(BACKEND_KEY);
+  return value === 'gpu' || value === 'cpu' ? value : null;
+}
+
+async function timeShortAnswer(gpu: boolean): Promise<number> {
+  await OfflineAi.load({ gpu });
+  const started = Date.now();
+  await OfflineAi.generate({
+    requestId: `speedtest-${Date.now()}`,
+    system: 'You are a farming assistant. Short simple sentences.',
+    prompt: 'How often should I water tomato plants in pots?',
+    history: [],
+    temperature: 0.2,
+    maxTokens: 48,
+  });
+  return Date.now() - started;
+}
+
+/**
+ * Loads the model on this phone's faster chip. The first time, it times a short answer on
+ * the GPU and on the CPU (about 20 s, once) and remembers the winner.
+ */
+export async function loadPhoneAi(): Promise<{ loaded: boolean; backend: string }> {
+  const known = preferredBackend();
+  if (known) return OfflineAi.load({ gpu: known === 'gpu' });
+  try {
+    const gpuMs = await timeShortAnswer(true);
+    const cpuMs = await timeShortAnswer(false);
+    const best: Backend = gpuMs < cpuMs ? 'gpu' : 'cpu';
+    localStorage.setItem(BACKEND_KEY, best);
+    console.info(`[OfflineAi] speed test: gpu ${gpuMs} ms, cpu ${cpuMs} ms -> ${best}`);
+    return OfflineAi.load({ gpu: best === 'gpu' });
+  } catch (err) {
+    console.warn('[OfflineAi] speed test failed, using default', err);
+    return OfflineAi.load();
+  }
+}
+
 /**
  * Loads the phone model in the background so the first offline answer does not wait
  * 10-20 s for it. Only when the model is downloaded, the mode is not "cloud", and
@@ -208,7 +281,7 @@ export function warmUpPhoneAi(): Promise<void> {
       if (!status.modelPresent || status.loaded || status.loading) return;
       const roomy = !status.deviceRamMb || status.deviceRamMb >= 6000;
       if (getAiMode() !== 'phone' && navigator.onLine && !roomy) return;
-      await OfflineAi.load({ gpu: true });
+      await loadPhoneAi();
     } catch (err) {
       console.warn('[OfflineAi] warm-up skipped', err);
     } finally {
@@ -218,9 +291,31 @@ export function warmUpPhoneAi(): Promise<void> {
   return warming;
 }
 
+/**
+ * While online, makes sure Android can hear "Hey Kisan" (English India pack) and Hindi
+ * with no internet later. Telugu has no Android offline pack; the phone model hears it.
+ */
+export async function ensureOfflineSpeechPacks(): Promise<void> {
+  if (!isNativeApp || !navigator.onLine) return;
+  const language = localStorage.getItem('urbankisan_lang');
+  const locales = language === 'hi' ? ['en-IN', 'hi-IN'] : ['en-IN'];
+  for (const locale of locales) {
+    try {
+      const status = await OfflineAi.speechPackStatus({ locale });
+      if (status.supported && !status.installed && !status.pending) {
+        await OfflineAi.downloadSpeechPack({ locale });
+      }
+    } catch {
+      // Older Android: the wake word works online only.
+    }
+  }
+}
+
 /** Call once at app start: warm up after the first screen, and again whenever the phone goes offline. */
 export function schedulePhoneAiWarmUp(): void {
   if (!isNativeApp) return;
+  window.setTimeout(() => void ensureOfflineSpeechPacks(), 8000);
+  window.addEventListener('online', () => void ensureOfflineSpeechPacks());
   window.setTimeout(() => void warmUpPhoneAi(), 4000);
   window.addEventListener('offline', () => void warmUpPhoneAi());
 }

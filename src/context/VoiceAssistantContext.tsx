@@ -30,7 +30,7 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 import { isNativeApp } from '../native/platform';
 import { apiSocketUrl } from '../offline/apiBridge';
-import { TurnVoiceSession } from '../offline/offlineVoice';
+import { TurnVoiceSession, OFFLINE_NOTICE, NO_INTERNET } from '../offline/offlineVoice';
 import { cloudTurnEngine, phoneTurnEngine, type TurnVoiceEngine } from '../voice/turnEngines';
 
 /** Gemini Live must connect within this time, or Kisan uses the backup AI. */
@@ -46,6 +46,7 @@ import {
   startNativeWakeListener,
 } from '../native/nativeSpeech';
 import UrbanFarmingAssistant from '../components/UrbanFarmingAssistant';
+import { KisanCallScreen } from '../components/KisanCallScreen';
 import { useAuth } from './AuthContext';
 import { useLanguage } from './LanguageContext';
 import type { LanguageCode } from '../types';
@@ -98,6 +99,8 @@ interface VoiceAssistantValue {
   sendText: (text: string) => void;
   /** End the conversation and go back to listening for "Kisan". */
   endConversation: () => void;
+  /** Big "tap to talk" button: start talking now (no wake word needed; works offline). */
+  startTalking: () => void;
 }
 
 const VoiceAssistantContext = createContext<VoiceAssistantValue | undefined>(undefined);
@@ -1032,6 +1035,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       stopWake();
       welcomePlayingRef.current = true;
       setVoiceState('speaking');
+      if (!navigator.onLine) throw new Error('Offline: using the phone voice.');
       const response = await fetch('/api/public-ai/speech', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1061,10 +1065,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         } catch {
           // Module guard still prevents duplicate playback for this mount.
         }
-        if (enabledRef.current && !activeRef.current && !wakeRef.current) {
-          setVoiceState('idle');
-          startWakeRef.current();
-        }
+        if (!activeRef.current) setVoiceState('idle');
+        if (enabledRef.current && !activeRef.current && !wakeRef.current) startWakeRef.current();
       };
       source.start();
     } catch (error) {
@@ -1077,10 +1079,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         () => {
           welcomePlayingRef.current = false;
           welcomePlayedInModule = true;
-          if (enabledRef.current && !activeRef.current && !wakeRef.current) {
-            setVoiceState('idle');
-            startWakeRef.current();
-          }
+          if (!activeRef.current) setVoiceState('idle');
+          if (enabledRef.current && !activeRef.current && !wakeRef.current) startWakeRef.current();
         }
       );
     }
@@ -1091,8 +1091,11 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     engine: TurnVoiceEngine,
     sessionLanguage: LanguageCode,
     firstQuestion: string | null,
-    options: { retry?: boolean; history?: Array<{ role: 'user' | 'assistant'; text: string }> } = {}
+    options: { retry?: boolean; greeting?: string; history?: Array<{ role: 'user' | 'assistant'; text: string }> } = {}
   ) => {
+    // Only one voice session at a time (two would fight over the microphone).
+    offlineSessionRef.current?.stop();
+    offlineSessionRef.current = null;
     const session = new TurnVoiceSession(
       sessionLanguage,
       engine,
@@ -1117,7 +1120,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     );
     offlineSessionRef.current = session;
     if (firstQuestion && options.retry) session.retry(firstQuestion);
-    else session.start(firstQuestion);
+    else session.start(firstQuestion, { greeting: options.greeting });
   };
 
   /**
@@ -1193,7 +1196,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
 
     // First turn sent once Gemini is ready: a question said together with the name is
     // answered directly; the name alone gets the acknowledgement "చెప్పండి రైతు గారు, నేను వింటున్నాను."
-    setCurrentLanguage('te');
+    // Kisan always talks in the language the farmer chose for the app.
+    setCurrentLanguage(latest.current.language);
     const remainder = wakeText
       .replace(/^.*?(kisaa?n|kissaa?n|కిసాన్|కిసాను|కిసన్|किसान|किसन)[\s,.!?]*/iu, '')
       .trim();
@@ -1225,7 +1229,22 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         setPermissionStatus('Microphone permission granted');
       }
       if (!activeRef.current) return;
-      startTurnSession(phoneTurnEngine, sessionLanguage, firstQuestion);
+      // No internet: tell the farmer once that turning data on gives fast answers.
+      startTurnSession(phoneTurnEngine, sessionLanguage, firstQuestion, {
+        greeting: navigator.onLine ? undefined : OFFLINE_NOTICE[sessionLanguage],
+      });
+      return;
+    }
+
+    // No internet and no phone AI: ask the farmer to turn the internet on.
+    if (!navigator.onLine) {
+      const lang = latest.current.language;
+      setError(NO_INTERNET[lang]);
+      setVoiceState('speaking');
+      speakWithBrowserFallback(NO_INTERNET[lang], lang, () => {
+        setVoiceState('idle');
+        startWakeRef.current();
+      });
       return;
     }
 
@@ -1263,7 +1282,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     micStreamRef.current = stream;
     setPermissionStatus('Microphone permission granted');
 
-    const socket = new WebSocket(apiSocketUrl('/api/live'));
+    const socket = new WebSocket(apiSocketUrl(`/api/live?lang=${latest.current.language}`));
     socketRef.current = socket;
     // Gemini Live must be ready quickly; otherwise the backup AI takes over without waiting.
     clearLiveTimers();
@@ -1359,7 +1378,6 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
           }, GOODBYE_CONFIRM_MS);
         }
         const detected = detectLanguage(text);
-        setCurrentLanguage(detected);
         setMessages((previous) => {
           if (inputMessageIdRef.current !== null) {
             return previous.map((item) =>
@@ -1570,6 +1588,13 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     endConversation: () => {
       if (activeRef.current) endSession();
     },
+    startTalking: () => {
+      setNeedsTap(false);
+      ensurePlaybackAudio();
+      if (activeRef.current) return;
+      stopWake();
+      startConversationRef.current('Kisan');
+    },
   };
 
   // Farmer pages have a bottom navigation bar and the "AI Copilot" button bottom-right,
@@ -1579,10 +1604,23 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   return (
     <VoiceAssistantContext.Provider value={value}>
       {children}
+      {enabled && active && (
+        <KisanCallScreen
+          voiceState={voiceState}
+          messages={messages}
+          language={language}
+          offline={liveStatus.startsWith('Phone AI') || !navigator.onLine}
+          error={error}
+          onEnd={() => {
+            if (activeRef.current) endSession();
+          }}
+        />
+      )}
       {enabled && (
         <UrbanFarmingAssistant
           voiceState={voiceState}
           active={active}
+          big={active}
           getOutputLevel={getOutputLevel}
           raised={raised}
           onActivate={() => {

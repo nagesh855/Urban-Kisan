@@ -11,6 +11,7 @@ import {
   setAiMode,
   type AiMode,
   type OfflineAiStatus,
+  loadPhoneAi,
 } from '../offline/offlineAi';
 import { offlineAsk } from '../offline/handlers';
 import { useLanguage } from '../context/LanguageContext';
@@ -100,7 +101,7 @@ export function OfflineAiPage() {
     setMessage('Loading the AI into memory… this takes 10–40 seconds the first time.');
     const started = performance.now();
     try {
-      const result = await OfflineAi.load();
+      const result = await loadPhoneAi();
       setMessage(`Phone AI ready (${result.backend.toUpperCase()}) in ${((performance.now() - started) / 1000).toFixed(1)} s.`);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Could not load the AI.');

@@ -2,6 +2,15 @@ package com.urbankisan.app
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.speech.RecognitionSupport
+import android.speech.RecognitionSupportCallback
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.util.Base64
 import android.util.Log
 import com.getcapacitor.JSObject
@@ -19,6 +28,7 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.SamplerConfig
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -180,8 +190,11 @@ class OfflineAiPlugin : Plugin() {
     fun load(call: PluginCall) {
         val file = modelFile(call.getString("model"))
         val preferGpu = call.getBoolean("gpu", true) ?: true
+        // An explicit choice (e.g. from the settings screen) reloads on that backend.
+        val forceBackend = if (call.data.has("gpu")) (if (preferGpu) "gpu" else "cpu") else null
         modelThread.execute {
             try {
+                if (forceBackend != null && engine != null && backendName != forceBackend) closeEngine()
                 ensureEngine(file, preferGpu)
                 call.resolve(JSObject().apply { put("loaded", true); put("backend", backendName) })
             } catch (e: Throwable) {
@@ -208,7 +221,7 @@ class OfflineAiPlugin : Plugin() {
                             modelPath = file.absolutePath,
                             backend = backend,
                             visionBackend = backend, // plant photos
-                            audioBackend = null, // speech is recognised by Android itself
+                            audioBackend = Backend.CPU(), // offline speech-to-text (Telugu too)
                             maxNumTokens = 4096,
                             maxNumImages = 1,
                             cacheDir = context.cacheDir.absolutePath,
@@ -328,6 +341,201 @@ class OfflineAiPlugin : Plugin() {
                 try { conversation?.close() } catch (_: Throwable) {}
                 if (activeConversation === conversation) activeConversation = null
                 call.setKeepAlive(false)
+            }
+        }
+    }
+
+    // ----------------------------------------------------------- offline listening
+
+    private val recordThread = Executors.newSingleThreadExecutor()
+    private val stopRecording = AtomicBoolean(false)
+    private val SAMPLE_RATE = 16000
+
+    /**
+     * listen({ language: "te"|"hi"|"en", maxMs?, silenceMs? })
+     * Records one utterance from the microphone (stops by itself after a pause) and has the
+     * on-phone model write down what was said. Works with no internet and in Telugu, which
+     * Android's own offline recognizer does not support. Emits "listenState" events
+     * ({ state: "listening" | "transcribing" }) and resolves with { text } ("" if silent).
+     */
+    @PluginMethod
+    fun listen(call: PluginCall) {
+        val language = call.getString("language") ?: "en"
+        val maxMs = call.getInt("maxMs") ?: 15000
+        val silenceMs = call.getInt("silenceMs") ?: 1200
+        val file = modelFile(call.getString("model"))
+        stopRecording.set(false)
+        recordThread.execute {
+            try {
+                val pcm = recordUtterance(maxMs, silenceMs)
+                if (pcm == null) {
+                    call.resolve(JSObject().apply { put("text", "") })
+                    return@execute
+                }
+                notifyListeners("listenState", JSObject().apply { put("state", "transcribing") })
+                modelThread.execute {
+                    var conversation: Conversation? = null
+                    try {
+                        val eng = ensureEngine(file, true)
+                        val languageName = when (language) { "te" -> "Telugu (write in Telugu script)"; "hi" -> "Hindi (write in Devanagari script)"; else -> "English" }
+                        conversation = eng.createConversation(
+                            ConversationConfig(
+                                systemInstruction = Contents.of("You write down exactly what a farmer says. Output only the spoken words."),
+                                samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = 0),
+                                maxOutputToken = 160,
+                            )
+                        )
+                        activeConversation = conversation
+                        val prompt = "Transcribe this audio. The farmer most likely speaks $languageName. Write only the words they said, nothing else. If there is no clear human speech, write exactly NONE."
+                        val reply = conversation.sendMessage(Contents.of(listOf(Content.AudioBytes(toWav(pcm)), Content.Text(prompt))))
+                        var text = textOf(reply).trim().trim('"').trim()
+                        if (text.equals("NONE", ignoreCase = true) || text.trimEnd('.').equals("none", ignoreCase = true)) text = ""
+                        Log.i(TAG, "heard ($language): $text")
+                        call.resolve(JSObject().apply { put("text", text) })
+                    } catch (e: Throwable) {
+                        Log.w(TAG, "transcribe failed", e)
+                        call.reject(e.message ?: "Could not understand the recording.")
+                    } finally {
+                        try { conversation?.close() } catch (_: Throwable) {}
+                        if (activeConversation === conversation) activeConversation = null
+                    }
+                }
+            } catch (e: SecurityException) {
+                call.reject("Microphone permission is needed.")
+            } catch (e: Throwable) {
+                Log.w(TAG, "listen failed", e)
+                call.reject(e.message ?: "Could not use the microphone.")
+            }
+        }
+    }
+
+    @PluginMethod
+    fun stopListening(call: PluginCall) {
+        stopRecording.set(true)
+        call.resolve()
+    }
+
+    /** 16 kHz mono 16-bit PCM of one utterance, or null when nobody spoke. */
+    @Suppress("MissingPermission")
+    private fun recordUtterance(maxMs: Int, silenceMs: Int): ByteArray? {
+        val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val recorder = AudioRecord(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE,
+            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer, SAMPLE_RATE),
+        )
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("Microphone is busy.")
+        val out = ByteArrayOutputStream()
+        val frame = ShortArray(SAMPLE_RATE / 20) // 50 ms
+        val bytes = ByteArray(frame.size * 2)
+        var noiseFloor = 0.0
+        var frames = 0
+        var spoke = false
+        var speechFrames = 0
+        var quietMs = 0
+        var peak = 0.0
+        val started = System.currentTimeMillis()
+        notifyListeners("listenState", JSObject().apply { put("state", "listening") })
+        try {
+            recorder.startRecording()
+            while (!stopRecording.get()) {
+                val read = recorder.read(frame, 0, frame.size)
+                if (read <= 0) continue
+                var sum = 0.0
+                for (i in 0 until read) {
+                    sum += frame[i] * frame[i].toDouble()
+                    bytes[i * 2] = (frame[i].toInt() and 0xff).toByte()
+                    bytes[i * 2 + 1] = (frame[i].toInt() shr 8 and 0xff).toByte()
+                }
+                out.write(bytes, 0, read * 2)
+                val rms = Math.sqrt(sum / read)
+                if (rms > peak) peak = rms
+                frames++
+                if (frames <= 6) { noiseFloor = maxOf(noiseFloor, rms); continue } // first 300 ms: room noise
+                // Real speech near the phone is far louder than room noise; the model invents
+                // sentences from noise, so only clear, sustained speech counts (8 x 50 ms).
+                val loud = rms > maxOf(650.0, noiseFloor * 3.0)
+                if (loud) { speechFrames++; quietMs = 0; if (speechFrames >= 8) spoke = true }
+                else if (spoke) quietMs += 50
+                val elapsed = System.currentTimeMillis() - started
+                if (spoke && quietMs >= silenceMs) break
+                if (!spoke && elapsed > 7000) break
+                if (elapsed > maxMs) break
+            }
+        } finally {
+            try { recorder.stop() } catch (_: Throwable) {}
+            recorder.release()
+        }
+        Log.i(TAG, "recorded ${out.size() / 32} ms, noise ${noiseFloor.toInt()}, peak ${peak.toInt()}, speech=$spoke")
+        return if (spoke) out.toByteArray() else null
+    }
+
+    private fun toWav(pcm: ByteArray): ByteArray {
+        val header = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray()); header.putInt(36 + pcm.size); header.put("WAVE".toByteArray())
+        header.put("fmt ".toByteArray()); header.putInt(16); header.putShort(1); header.putShort(1)
+        header.putInt(SAMPLE_RATE); header.putInt(SAMPLE_RATE * 2); header.putShort(2); header.putShort(16)
+        header.put("data".toByteArray()); header.putInt(pcm.size)
+        return header.array() + pcm
+    }
+
+    // ------------------------------------------------- offline "Hey Kisan" (Android 13+)
+
+    private fun recognizerIntent(locale: String) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
+    }
+
+    /**
+     * speechPackStatus({ locale }) -> { supported, installed, pending }
+     * Whether Android's on-device recognizer can hear this language with no internet.
+     */
+    @PluginMethod
+    fun speechPackStatus(call: PluginCall) {
+        val locale = call.getString("locale") ?: "en-IN"
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+            call.resolve(JSObject().apply { put("supported", false); put("installed", false); put("pending", false) })
+            return
+        }
+        activity.runOnUiThread {
+            val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            recognizer.checkRecognitionSupport(recognizerIntent(locale), context.mainExecutor, object : RecognitionSupportCallback {
+                override fun onSupportResult(support: RecognitionSupport) {
+                    val wanted = locale.lowercase()
+                    fun has(list: List<String>) = list.any { it.lowercase() == wanted }
+                    call.resolve(JSObject().apply {
+                        put("supported", has(support.supportedOnDeviceLanguages) || has(support.installedOnDeviceLanguages))
+                        put("installed", has(support.installedOnDeviceLanguages))
+                        put("pending", has(support.pendingOnDeviceLanguages))
+                    })
+                    recognizer.destroy()
+                }
+                override fun onError(error: Int) {
+                    call.resolve(JSObject().apply { put("supported", false); put("installed", false); put("pending", false); put("error", error) })
+                    recognizer.destroy()
+                }
+            })
+        }
+    }
+
+    /** downloadSpeechPack({ locale }): asks Android to download the offline pack (needs internet once). */
+    @PluginMethod
+    fun downloadSpeechPack(call: PluginCall) {
+        val locale = call.getString("locale") ?: "en-IN"
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+            call.resolve(JSObject().apply { put("started", false) })
+            return
+        }
+        activity.runOnUiThread {
+            try {
+                val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+                recognizer.triggerModelDownload(recognizerIntent(locale))
+                Log.i(TAG, "offline speech pack download requested: $locale")
+                call.resolve(JSObject().apply { put("started", true) })
+                // Keep the connection open while the download is handed over.
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ recognizer.destroy() }, 20000)
+            } catch (e: Throwable) {
+                Log.w(TAG, "speech pack download failed", e)
+                call.resolve(JSObject().apply { put("started", false); put("error", e.message ?: "") })
             }
         }
     }

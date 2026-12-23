@@ -1,149 +1,102 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useVoiceAssistant, type VoiceState } from '../context/VoiceAssistantContext';
+import { useVoiceAssistant } from '../context/VoiceAssistantContext';
+import { useLanguage } from '../context/LanguageContext';
 import { isNativeApp } from '../native/platform';
+import type { LanguageCode } from '../types';
+
+const TEXT: Record<LanguageCode, {
+  title: string;
+  call: string;
+  examples: string;
+  listening: string;
+  denied: string;
+  offline: string;
+  offlineLink: string;
+}> = {
+  te: {
+    title: 'మీ వ్యవసాయ మిత్రుడు కిసాన్',
+    call: '“హే కిసాన్” అని పిలవండి',
+    examples: 'ఉదాహరణ: “హే కిసాన్, టమాటా ఆకులు పసుపు రంగులోకి మారుతున్నాయి” · “హే కిసాన్, ఈ రోజు వర్షం వస్తుందా?”',
+    listening: '“కిసాన్” కోసం వింటోంది',
+    denied: 'మైక్రోఫోన్ అనుమతి లేదు. కిసాన్ మీ మాట వినాలంటే ఫోన్ సెట్టింగ్స్‌లో మైక్ అనుమతి ఇవ్వండి.',
+    offline: 'ఇంటర్నెట్ లేదు. మొబైల్ డేటా ఆన్ చేస్తే వేగంగా చెబుతాను; లేకపోతే ఫోన్ AI తో నెమ్మదిగా చెబుతాను.',
+    offlineLink: 'ఆఫ్‌లైన్ AI సెట్టింగ్స్',
+  },
+  hi: {
+    title: 'आपका खेती साथी किसान',
+    call: '“हे किसान” बोलिए',
+    examples: 'उदाहरण: “हे किसान, टमाटर के पत्ते पीले हो रहे हैं” · “हे किसान, आज बारिश होगी?”',
+    listening: '“किसान” के लिए सुन रहा है',
+    denied: 'माइक्रोफ़ोन की अनुमति नहीं है। फ़ोन सेटिंग में माइक की अनुमति दें।',
+    offline: 'इंटरनेट नहीं है। मोबाइल डेटा चालू करें तो जल्दी जवाब मिलेगा; नहीं तो फ़ोन AI धीरे जवाब देगा।',
+    offlineLink: 'ऑफ़लाइन AI सेटिंग',
+  },
+  en: {
+    title: 'Kisan, your farming friend',
+    call: 'Say “Hey Kisan”',
+    examples: 'For example: “Hey Kisan, my tomato leaves are turning yellow” · “Hey Kisan, will it rain today?”',
+    listening: 'Listening for “Kisan”',
+    denied: 'No microphone permission. Allow the microphone in phone settings so Kisan can hear you.',
+    offline: 'No internet. Turn on mobile data for fast answers; otherwise the phone AI answers slowly.',
+    offlineLink: 'Offline AI settings',
+  },
+};
+
+function useOnline(): boolean {
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+  return online;
+}
 
 /**
- * Kisan voice assistant panel (homepage, /ask-ai and the "AI Copilot" dialog).
- * The conversation itself (Gemini Live over /api/live, microphone, playback, wake word,
- * app-control tools) lives in VoiceAssistantProvider, so it continues across pages and
- * every copy of this panel shows the same single session.
+ * Kisan welcome card (homepage and /ask-ai). Talking happens by voice only: the farmer
+ * says "Hey Kisan" and the full-screen call with Kisan opens (KisanCallScreen).
  */
 export function AskAiPage({ embedded = false }: { embedded?: boolean; showAvatar?: boolean }) {
-  const {
-    voiceState,
-    active,
-    messages,
-    error,
-    liveStatus,
-    permissionStatus,
-    currentLanguage,
-    wakeStatus,
-    wakeHeard,
-    needsTap,
-    sendText,
-  } = useVoiceAssistant();
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const [textInput, setTextInput] = useState('');
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [messages]);
-
-  const statusText: Record<VoiceState, string> = {
-    idle: '“కిసాన్” అని పిలవండి',
-    listening: 'కిసాన్ వింటోంది…',
-    processing: 'కనెక్ట్ అవుతోంది / పని చేస్తోంది…',
-    speaking: 'కిసాన్ మాట్లాడుతోంది',
-    error: 'వాయిస్ సహాయకుడికి సమస్య వచ్చింది',
-  };
-
-  const icon =
-    voiceState === 'listening' ? '🎙️'
-    : voiceState === 'speaking' ? '🔊'
-    : voiceState === 'processing' ? '⏳'
-    : voiceState === 'error' ? '⚠️'
-    : '🌾';
+  const { wakeStatus, needsTap, error, active } = useVoiceAssistant();
+  const { language } = useLanguage();
+  const t = TEXT[language] ?? TEXT.en;
+  const online = useOnline();
 
   return (
-    <div className={`w-full ${embedded ? '' : 'min-h-screen bg-slate-50 px-3 py-4 sm:px-4 sm:py-8'}`}>
-      <div className="mx-auto max-w-3xl">
-        <div className="overflow-hidden rounded-2xl border border-green-100 bg-white shadow-sm">
-          <div className={`bg-gradient-to-r from-green-700 to-emerald-600 text-white ${embedded ? 'px-4 py-3 sm:px-5' : 'p-5 sm:p-6'}`}>
-            <h2 className={embedded ? 'text-lg font-bold' : 'text-xl font-bold'}>UrbanKisan AI Live Assistant</h2>
-            <p className={embedded ? 'text-xs text-green-50' : 'text-sm text-green-50'}>తెలుగులో మాట్లాడే మీ వ్యవసాయ సహాయకుడు</p>
-          </div>
-
-          <div className={embedded ? 'p-3 sm:p-4' : 'p-4 sm:p-5'}>
-            <div className={`mb-3 rounded-xl bg-green-50 text-center ${embedded ? 'p-2 sm:p-3' : 'p-4'}`}>
-              <div className={embedded ? 'mb-1 text-xl' : 'mb-2 text-3xl'}>{icon}</div>
-              <p className="text-sm font-semibold text-green-900">{statusText[voiceState]}</p>
-              <p className="mt-1 text-xs text-gray-600">
-                {permissionStatus} · {liveStatus}
-              </p>
-              <p className="mt-1 text-xs font-semibold text-green-800">
-                {currentLanguage === 'te' ? 'తెలుగు' : currentLanguage === 'hi' ? 'हिन्दी' : 'English'}
-              </p>
-              {isNativeApp && (
-                <Link to="/offline-ai" className="mt-1 inline-block text-xs font-semibold text-green-700 underline">
-                  ⚙️ Offline AI (works without internet)
-                </Link>
-              )}
-              <p className={`font-medium text-green-900 ${embedded ? 'mt-1 text-xs leading-5' : 'mt-3 text-sm'}`}>
-                {active
-                  ? 'మీ ప్రశ్న అడగండి, లేదా “కెమెరా తెరువు”, “ఫోటో తీయి”, “వాతావరణం” అని చెప్పండి. ముగించడానికి “బాయ్”, “ధన్యవాదాలు” లేదా “థ్యాంక్ యూ” అని చెప్పండి.'
-                  : wakeStatus === 'denied'
-                    ? 'మైక్రోఫోన్ అనుమతి లేదు. కిసాన్ మీ మాట వినాలంటే ఈ సైట్‌కు మైక్ అనుమతి ఇవ్వండి.'
-                    : '“కిసాన్” అని పిలవండి; అవతరించిన తర్వాతే కిసాన్ మాట్లాడుతుంది.'}
-              </p>
-              {!active && wakeStatus === 'waiting' && (
-                <p className="mt-2 text-xs text-gray-600">
-                  🎙️ “కిసాన్” కోసం వింటోంది…{wakeHeard ? ` చివరగా విన్నది: “${wakeHeard}”` : ''}
-                </p>
-              )}
-              {needsTap && (
-                <p className="mt-2 text-sm font-semibold text-amber-800">
-                  👆 కిసాన్ మాట్లాడాలంటే పేజీ మీద ఒకసారి నొక్కండి (బ్రౌజర్ సౌండ్ అనుమతి).
-                </p>
-              )}
-            </div>
-
-            {error && (
-              <div role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-                {error}
-              </div>
-            )}
-
-            <div className={`space-y-2 overflow-y-auto pr-1 ${embedded ? 'h-[280px]' : 'max-h-[420px]'}`}>
-              {messages.length === 0 ? (
-                <div className={`text-center text-sm text-gray-500 ${embedded ? 'py-6' : 'py-8'}`}>
-                  “కిసాన్” అని పిలిచి, మీ ప్రశ్న తెలుగులో అడగండి.
-                </div>
-              ) : (
-                messages.map((message) => (
-                  <div
-                    key={message.id}
-                    className={`rounded-xl p-3 ${message.role === 'user' ? 'ml-6 bg-blue-50' : 'mr-6 bg-green-50'}`}
-                  >
-                    <p className="mb-1 text-xs font-semibold text-gray-500">
-                      {message.role === 'user' ? 'You' : 'Kisan'}
-                    </p>
-                    <p className="whitespace-pre-wrap text-sm leading-6 text-gray-800">{message.text}</p>
-                  </div>
-                ))
-              )}
-              <div ref={messagesEndRef} />
-            </div>
-
-            <form
-              className="mt-3 flex gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!textInput.trim()) return;
-                sendText(textInput);
-                setTextInput('');
-              }}
-            >
-              <input
-                value={textInput}
-                onChange={(event) => setTextInput(event.target.value)}
-                placeholder="Kisan question..."
-                aria-label="Type a question for Kisan"
-                className="min-w-0 flex-1 rounded-xl border border-emerald-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-              />
-              <button
-                type="submit"
-                className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
-              >
-                Send
-              </button>
-            </form>
-
-            <p className="mt-5 border-t pt-4 text-center text-xs text-gray-500">
-              “కిసాన్” అని పిలిచినప్పుడు మాత్రమే కిసాన్ పలుకుతుంది. “బాయ్”, “ధన్యవాదాలు” లేదా “థ్యాంక్ యూ” అనగానే సంభాషణ ఆటోమేటిక్‌గా ముగుస్తుంది.
-            </p>
-          </div>
-        </div>
+    <div className={`w-full ${embedded ? '' : 'min-h-screen bg-slate-50 px-3 py-6 sm:px-4 sm:py-10'}`}>
+      <div className="mx-auto max-w-3xl overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-800 to-emerald-950 p-6 text-center text-white shadow-lg sm:p-8">
+        <img
+          src="/image/avatar/avatar-base.png"
+          alt=""
+          className="mx-auto h-28 w-28 rounded-full bg-black object-cover shadow-xl ring-4 ring-emerald-400/40"
+          style={{ objectPosition: '55% 45%' }}
+        />
+        <p className="mt-3 text-sm font-semibold text-emerald-200">{t.title}</p>
+        <p className="mt-2 text-3xl font-extrabold leading-tight sm:text-4xl">🎙️ {t.call}</p>
+        {!active && wakeStatus === 'waiting' && (
+          <p className="mt-3 flex items-center justify-center gap-2 text-sm text-emerald-100">
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-75" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-300" />
+            </span>
+            {t.listening}
+          </p>
+        )}
+        <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-emerald-100/90">{t.examples}</p>
+        {!online && <p className="mx-auto mt-4 max-w-xl rounded-xl bg-amber-500/20 p-3 text-sm font-semibold text-amber-100">📶 {t.offline}</p>}
+        {wakeStatus === 'denied' && <p className="mx-auto mt-4 max-w-xl rounded-xl bg-red-500/20 p-3 text-sm text-red-100">{t.denied}</p>}
+        {error && !active && <p className="mx-auto mt-4 max-w-xl rounded-xl bg-red-500/20 p-3 text-sm text-red-100">{error}</p>}
+        {needsTap && <p className="mt-3 text-sm font-semibold text-amber-200">👆</p>}
+        {isNativeApp && (
+          <Link to="/offline-ai" className="mt-4 inline-block text-xs font-semibold text-emerald-200 underline">
+            ⚙️ {t.offlineLink}
+          </Link>
+        )}
       </div>
     </div>
   );

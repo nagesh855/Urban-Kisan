@@ -7,6 +7,7 @@ import {
   findUserByIdentifier,
   getAdminRecord,
   normalizeIdentifier,
+  restoreFarmerFromToken,
   toPublicUser,
   updateUserLanguage,
   upsertAdminRecord,
@@ -16,11 +17,28 @@ import { checkForecastAlertsForFarmer } from './notifications.ts';
 import type { LanguageCode, PublicUser, UserRole } from './types.ts';
 
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
+let warnedAboutSecret = false;
+/**
+ * Signs login tokens. Set SESSION_SECRET in production. Without it we derive a stable
+ * secret from the Gemini key, so logins survive server restarts (Render's free plan
+ * restarts after every sleep); a random secret would log every farmer out each time.
+ */
 function getSessionSecret(): string {
-  return process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16
-    ? process.env.SESSION_SECRET.trim()
-    : EPHEMERAL_SECRET;
+  const configured = process.env.SESSION_SECRET?.trim();
+  if (configured && configured.length >= 16) return configured;
+  const fallbackSource = process.env.GEMINI_API_KEY?.trim();
+  if (!warnedAboutSecret) {
+    warnedAboutSecret = true;
+    console.warn('SESSION_SECRET is not set: set it (32+ random characters) so logins stay valid across restarts.');
+  }
+  if (fallbackSource) return crypto.createHash('sha256').update(`urbankisan-session:${fallbackSource}`).digest('hex');
+  return EPHEMERAL_SECRET;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Farmers stay logged in for 90 days (they should not have to log in again in the field). */
+const FARMER_SESSION_MS = 90 * DAY_MS;
+const ADMIN_SESSION_MS = 7 * DAY_MS;
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -48,6 +66,8 @@ interface TokenPayload {
   sub: string;
   role: UserRole;
   exp: number;
+  /** Farmer profile, so the account can be restored if the server loses its data file. */
+  p?: { n: string; i: string; l: string; g: LanguageCode };
 }
 
 function signToken(payload: TokenPayload): string {
@@ -92,7 +112,16 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
     res.status(401).json({ error: 'Invalid or expired session' });
     return;
   }
-  const user = findUserById(payload.sub);
+  let user = findUserById(payload.sub);
+  if (!user && payload.role === 'farmer' && payload.p) {
+    user = restoreFarmerFromToken({
+      id: payload.sub,
+      name: payload.p.n,
+      identifier: payload.p.i,
+      location: payload.p.l,
+      preferredLanguage: payload.p.g,
+    });
+  }
   if (!user || user.role !== payload.role) {
     res.status(401).json({ error: 'User account not found' });
     return;
@@ -151,7 +180,8 @@ export function createAuthRouter(): express.Router {
     token: signToken({
       sub: user.id,
       role: 'farmer',
-      exp: Date.now() + 24 * 60 * 60 * 1000,
+      exp: Date.now() + FARMER_SESSION_MS,
+      p: { n: user.name, i: user.displayIdentifier || user.identifier, l: user.location, g: user.preferredLanguage },
     }),
     user: toPublicUser(user),
   });
@@ -330,7 +360,7 @@ export function createAuthRouter(): express.Router {
     const token = signToken({
       sub: admin.id,
       role: 'admin',
-      exp: Date.now() + 24 * 60 * 60 * 1000,
+      exp: Date.now() + ADMIN_SESSION_MS,
     });
 
     res.status(201).json({
@@ -372,7 +402,7 @@ export function createAuthRouter(): express.Router {
       const token = signToken({
         sub: admin.id,
         role: 'admin',
-        exp: Date.now() + 24 * 60 * 60 * 1000,
+        exp: Date.now() + ADMIN_SESSION_MS,
       });
 
       res.json({
@@ -396,7 +426,7 @@ export function createAuthRouter(): express.Router {
     const token = signToken({
       sub: adminRecord.id,
       role: 'admin',
-      exp: Date.now() + 24 * 60 * 60 * 1000,
+      exp: Date.now() + ADMIN_SESSION_MS,
     });
 
     res.json({

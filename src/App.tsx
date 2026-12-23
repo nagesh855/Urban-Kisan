@@ -11,6 +11,7 @@ import {
 import { AppShell } from './components/AppShell';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
+import { LanguageGate } from './components/LanguageChooser';
 import { VoiceAssistantProvider } from './context/VoiceAssistantContext';
 import { AskAiPage } from './pages/AskAiPage';
 import {
@@ -290,6 +291,7 @@ function AppRoutes() {
 export default function App() {
   return (
     <LanguageProvider>
+      <LanguageGate>
       <AuthProvider>
         <BrowserRouter>
           {/* Kisan voice assistant: one session for the whole app, so it can open pages. */}
@@ -298,6 +300,7 @@ export default function App() {
           </VoiceAssistantProvider>
         </BrowserRouter>
       </AuthProvider>
+      </LanguageGate>
     </LanguageProvider>
   );
 }

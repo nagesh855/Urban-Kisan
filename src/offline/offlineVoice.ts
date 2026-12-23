@@ -47,6 +47,20 @@ const SORRY: Record<LanguageCode, string> = {
   en: 'Sorry, I could not answer right now. Please ask again.',
 };
 
+/** Said when Kisan is called with no internet but the phone AI can answer. */
+export const OFFLINE_NOTICE: Record<LanguageCode, string> = {
+  te: 'రైతు గారు, ఇంటర్నెట్ లేదు. వేగంగా సమాధానం కావాలంటే మొబైల్ డేటా ఆన్ చేయండి. లేకపోతే ఫోన్‌లోని AI తో నెమ్మదిగా చెబుతాను. మీ ప్రశ్న చెప్పండి.',
+  hi: 'किसान जी, इंटरनेट नहीं है। जल्दी जवाब के लिए मोबाइल डेटा चालू करें। नहीं तो फ़ोन के AI से धीरे-धीरे बताऊँगा। अपना सवाल बोलिए।',
+  en: 'Farmer, there is no internet. Turn on mobile data for fast answers. Otherwise I will answer slowly using the phone. Please tell me your question.',
+};
+
+/** Said when there is no internet and the phone AI is not downloaded. */
+export const NO_INTERNET: Record<LanguageCode, string> = {
+  te: 'రైతు గారు, ఇంటర్నెట్ లేదు. దయచేసి మొబైల్ డేటా లేదా వైఫై ఆన్ చేసి మళ్ళీ “హే కిసాన్” అని పిలవండి.',
+  hi: 'किसान जी, इंटरनेट नहीं है। कृपया मोबाइल डेटा या वाई-फ़ाई चालू करके फिर से “हे किसान” बोलिए।',
+  en: 'Farmer, there is no internet. Please turn on mobile data or Wi-Fi and say “Hey Kisan” again.',
+};
+
 const NO_SPEECH_LIMIT = 2;
 
 export class TurnVoiceSession {
@@ -66,11 +80,17 @@ export class TurnVoiceSession {
   }
 
   /** Start: answer the pending question, or say "I am listening" and listen. */
-  start(firstQuestion: string | null, options: { greet?: boolean } = {}): void {
+  start(firstQuestion: string | null, options: { greet?: boolean; greeting?: string } = {}): void {
     this.callbacks.onStatus(this.engine.label);
-    if (firstQuestion) void this.handleUserText(firstQuestion, { alreadyShown: false });
-    else if (options.greet === false) void this.listen();
-    else this.speak(LISTENING[this.language], () => this.listen());
+    const begin = () => {
+      if (firstQuestion) void this.handleUserText(firstQuestion, { alreadyShown: false });
+      else if (options.greet === false || options.greeting) void this.listen();
+      else this.speak(LISTENING[this.language], () => this.listen());
+    };
+    if (options.greeting) {
+      this.callbacks.addMessage('assistant', options.greeting, this.language);
+      this.speak(options.greeting, begin);
+    } else begin();
   }
 
   /** Re-ask a question the farmer already said (it is already on screen). */
@@ -133,11 +153,8 @@ export class TurnVoiceSession {
     if (!clean || this.stopped) return;
     const run = this.run;
 
-    const language = detectLanguage(clean, this.language);
-    if (language !== this.language) {
-      this.language = language;
-      this.callbacks.onLanguage(language);
-    }
+    // Kisan answers in the language the farmer chose for the app, whatever words they mix in.
+    const language = this.language;
     if (!alreadyShown) this.callbacks.addMessage('user', clean, language);
 
     if (this.callbacks.isStopPhrase(clean)) {

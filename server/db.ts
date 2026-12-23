@@ -485,6 +485,39 @@ export async function createFarmer(params: {
   return newUser;
 }
 
+/**
+ * Puts a farmer back after the server lost its data file (Render's free plan wipes the
+ * disk on every restart), using the profile saved inside their login token. Keeps the
+ * same id so the farmer stays logged in. Returns the existing record if there is one.
+ */
+export function restoreFarmerFromToken(profile: {
+  id: string;
+  name: string;
+  identifier: string;
+  location: string;
+  preferredLanguage: LanguageCode;
+}): UserRecord {
+  const db = loadDbFromDisk();
+  const normalized = normalizeIdentifier(profile.identifier);
+  const existing = db.users.find((u) => u.id === profile.id) || db.users.find((u) => u.role === 'farmer' && u.identifier === normalized);
+  if (existing) return existing;
+  const restored: UserRecord = {
+    id: profile.id,
+    role: 'farmer',
+    name: profile.name,
+    identifier: normalized,
+    displayIdentifier: profile.identifier,
+    location: profile.location,
+    preferredLanguage: profile.preferredLanguage,
+    passwordHash: '',
+    isPlaceholder: false,
+    createdAt: new Date().toISOString(),
+  };
+  db.users.unshift(restored);
+  void persistDb(db);
+  return restored;
+}
+
 export async function updateUserLanguage(userId: string, language: LanguageCode): Promise<UserRecord | undefined> {
   const db = loadDbFromDisk();
   const user = db.users.find((u) => u.id === userId);
