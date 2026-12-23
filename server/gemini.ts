@@ -13,45 +13,168 @@ import type {
   SpaceType,
   WeatherSnapshot,
 } from './types.ts';
+import { cloudflareWhisper, type GenericAiRequest } from './ai/providers.ts';
+import { hasBackupProvider } from './ai/router.ts';
+import {
+  extractJsonText,
+  isCoolingDown,
+  markFailure,
+  markSuccess,
+  providerOrder,
+  recordCall,
+  runBackupChain,
+  schemaToExample,
+  timeLimitMs,
+  withTimeout,
+} from './ai/router.ts';
 
 const PRIMARY_GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
 const FALLBACK_GEMINI_MODEL = 'gemini-3.8-flash';
 
 type GenerateContentRequest = Parameters<GoogleGenAI['models']['generateContent']>[0];
 
+type GenerateContentResponse = Awaited<ReturnType<GoogleGenAI['models']['generateContent']>>;
+
+type RequestPart = { text?: string; inlineData?: { mimeType?: string; data?: string } };
+
+/** Flattens a Gemini request into the plain format the backup providers use. */
+function toGenericRequest(request: GenerateContentRequest): GenericAiRequest & { audio: boolean } {
+  const contents = request.contents as unknown;
+  const parts: RequestPart[] =
+    typeof contents === 'string'
+      ? [{ text: contents }]
+      : Array.isArray(contents)
+        ? (contents as Array<RequestPart | { parts?: RequestPart[] }>).flatMap((item) =>
+            'parts' in item && Array.isArray(item.parts) ? item.parts : [item as RequestPart]
+          )
+        : ((contents as { parts?: RequestPart[] })?.parts ?? []);
+  const config = (request.config || {}) as {
+    systemInstruction?: unknown;
+    temperature?: number;
+    maxOutputTokens?: number;
+    responseMimeType?: string;
+    responseSchema?: unknown;
+  };
+  const imagePart = parts.find((part) => part.inlineData?.mimeType?.startsWith('image/') && part.inlineData.data);
+  const audio = parts.some((part) => part.inlineData?.mimeType?.startsWith('audio/'));
+  const json = config.responseMimeType === 'application/json';
+  let prompt = parts.map((part) => part.text || '').filter(Boolean).join('\n\n');
+  if (json) {
+    prompt += `\n\nReply with ONLY one valid JSON object in exactly this shape, with real values (no markdown, no explanation):\n${JSON.stringify(
+      schemaToExample(config.responseSchema as Parameters<typeof schemaToExample>[0])
+    )}`;
+  }
+  return {
+    system: typeof config.systemInstruction === 'string' ? config.systemInstruction : undefined,
+    prompt,
+    image: imagePart?.inlineData ? { base64: imagePart.inlineData.data!, mimeType: imagePart.inlineData.mimeType! } : undefined,
+    temperature: config.temperature,
+    maxTokens: config.maxOutputTokens ? Math.min(config.maxOutputTokens, 2048) : json ? 1500 : 1200,
+    json,
+    audio,
+  };
+}
+
+/** A minimal Gemini-shaped response, so every caller works the same whichever AI answered. */
+function responseFromText(text: string, finishReason = 'STOP'): GenerateContentResponse {
+  return {
+    text,
+    candidates: [{ finishReason: /length|max/i.test(finishReason) ? 'MAX_TOKENS' : 'STOP', content: { role: 'model', parts: [{ text }] } }],
+  } as unknown as GenerateContentResponse;
+}
+
+/** Head start Gemini gets before a backup provider is asked in parallel. */
+function hedgeDelayMs(kind: 'text' | 'image' | 'audio'): number {
+  const fromEnv = Number(process.env.AI_HEDGE_MS);
+  const base = Number.isFinite(fromEnv) && fromEnv >= 0 ? fromEnv : 4500;
+  return kind === 'image' ? base + 3000 : base;
+}
+
 /**
- * Retry temporary capacity/rate-limit failures, then switch to a second supported model.
- * This keeps all Gemini features (chat, plant scan, sowing, price and growing advice)
- * on the same resilient request path.
+ * Every AI feature (chat, plant scan, sowing, selling, price and growing advice) goes
+ * through here: Gemini first, then OpenRouter, NVIDIA NIM and Cloudflare in order
+ * (server/ai/router.ts).
+ *
+ * Fast switching: when backups are set up, Gemini gets a head start (AI_HEDGE_MS, 4.5 s);
+ * if it has not answered by then, or fails sooner, the backup chain starts at once and
+ * whichever answers first is used. A failing Gemini is skipped for a while.
  */
 async function generateContentWithFallback(
-  ai: GoogleGenAI,
-  request: GenerateContentRequest
-) {
-  const models = [...new Set([PRIMARY_GEMINI_MODEL, FALLBACK_GEMINI_MODEL])];
-  let lastError: unknown;
+  ai: GoogleGenAI | null,
+  taggedRequest: GenerateContentRequest & { task?: string }
+): Promise<GenerateContentResponse> {
+  const { task = 'ai', ...request } = taggedRequest;
+  const startedAt = Date.now();
+  const tried: string[] = [];
+  const generic = toGenericRequest(request);
+  const kind = generic.audio ? 'audio' : generic.image ? 'image' : 'text';
+  const backupsReady = !generic.audio && hasBackupProvider();
+  const geminiUsable = Boolean(ai) && providerOrder().includes('gemini') && !isCoolingDown('gemini');
+  if (ai && !geminiUsable && isCoolingDown('gemini')) tried.push('gemini(skipped)');
 
-  for (const model of models) {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
+  const runGemini = async (): Promise<GenerateContentResponse> => {
+    if (!ai || !geminiUsable) throw new Error('Gemini is not available.');
+    // With backups ready, a second (usually equally busy) Gemini model only adds delay.
+    const models = backupsReady ? [PRIMARY_GEMINI_MODEL] : [...new Set([PRIMARY_GEMINI_MODEL, FALLBACK_GEMINI_MODEL])];
+    let lastError: unknown;
+    for (const model of models) {
+      tried.push(`gemini:${model}`);
       try {
-        return await ai.models.generateContent({ ...request, model });
+        const response = await withTimeout(timeLimitMs(kind), (signal) =>
+          ai.models.generateContent({ ...request, model, config: { ...request.config, abortSignal: signal } })
+        );
+        markSuccess('gemini');
+        recordCall({ at: new Date().toISOString(), task, provider: 'gemini', model, ms: Date.now() - startedAt, ok: true, tried: [...tried] });
+        return response;
       } catch (error) {
         lastError = error;
         const message = error instanceof Error ? error.message : String(error);
-        const temporaryFailure =
-          /503|UNAVAILABLE|high demand|overload|429|RESOURCE_EXHAUSTED|500|INTERNAL/i.test(message);
-
-        if (!temporaryFailure) break;
-        if (attempt === 0) {
-          await new Promise((resolve) => setTimeout(resolve, 900));
-        }
+        console.warn(`[ai] ${task}: gemini ${model} failed: ${message.slice(0, 200)}`);
+        // Only a busy model is worth trying the second Gemini model.
+        if (!/\b(500|503)\b|UNAVAILABLE|high demand|overload|INTERNAL/i.test(message)) break;
       }
     }
-  }
+    const message = lastError instanceof Error ? lastError.message : String(lastError);
+    // A rejected request (bad input) is not Gemini being down: do not skip Gemini for others.
+    const badRequest = /"code":\s*400\b|INVALID_ARGUMENT/i.test(message) && !/API key/i.test(message);
+    if (!badRequest) markFailure('gemini', lastError);
+    throw lastError instanceof Error ? lastError : new Error(message);
+  };
 
-  throw lastError instanceof Error
-    ? lastError
-    : new Error('UrbanKisan AI is temporarily busy. Please try again in a moment.');
+  const runBackups = async (): Promise<GenerateContentResponse> => {
+    const answer = await runBackupChain(task, generic, tried, startedAt, (text) => (generic.json ? extractJsonText(text) : text));
+    return responseFromText(answer.text, answer.finishReason);
+  };
+
+  if (!backupsReady) return runGemini();
+  if (!geminiUsable) return runBackups();
+
+  // Race: Gemini starts now; the backups start after the head start or as soon as Gemini fails.
+  const gemini = runGemini();
+  const backup = new Promise<GenerateContentResponse>((resolve, reject) => {
+    let started = false;
+    const start = () => {
+      if (started) return;
+      started = true;
+      runBackups().then(resolve, reject);
+    };
+    const timer = setTimeout(start, hedgeDelayMs(kind));
+    gemini.then(
+      () => {
+        clearTimeout(timer);
+        if (!started) reject(new Error('Gemini answered first.'));
+      },
+      () => {
+        clearTimeout(timer);
+        start();
+      }
+    );
+  });
+  try {
+    return await Promise.any([gemini, backup]);
+  } catch {
+    throw new Error('UrbanKisan AI is busy right now. Please try again in a moment.');
+  }
 }
 
 function getCandidateFinishReason(response: Awaited<ReturnType<GoogleGenAI['models']['generateContent']>>): string {
@@ -86,13 +209,19 @@ function mergeContinuation(original: string, continuation: string): string {
   return `${cleanOriginal}\n${cleanContinuation}`;
 }
 
-function getGeminiClient(): GoogleGenAI {
+let cachedClient: { key: string; client: GoogleGenAI } | null = null;
+
+/** Gemini client, or null when no key is set (the backup providers still answer). */
+function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    throw new Error(
-      'GEMINI_API_KEY is not configured. Add your Gemini API key in Settings > Secrets.'
-    );
-  }
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return null;
+  if (cachedClient?.key === apiKey) return cachedClient.client;
+  const client = createGeminiClient(apiKey);
+  cachedClient = { key: apiKey, client };
+  return client;
+}
+
+function createGeminiClient(apiKey: string): GoogleGenAI {
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
@@ -139,6 +268,7 @@ Inspect the provided image carefully.
 5. ALL text values (clarificationMessage, crop, problem, cause, organic_treatment items, chemical_treatment fields, prevention items) MUST be written in ${langPrompt} Keep sentences short, simple, and free of markdown symbols.`;
 
   const response = await generateContentWithFallback(ai, {
+    task: 'plant-scan',
     model: PRIMARY_GEMINI_MODEL,
     contents: {
       parts: [
@@ -483,6 +613,7 @@ Be patient, respectful, practical and trustworthy.`;
   parts.push({ text: promptText });
 
   const response = await generateContentWithFallback(ai, {
+    task: 'farmer-chat',
     model: PRIMARY_GEMINI_MODEL,
     contents: { parts },
     config: {
@@ -500,6 +631,7 @@ Be patient, respectful, practical and trustworthy.`;
   const finishReason = getCandidateFinishReason(response);
   if (finishReason === 'MAX_TOKENS') {
     const continuation = await generateContentWithFallback(ai, {
+    task: 'farmer-chat-continue',
       model: PRIMARY_GEMINI_MODEL,
       contents: {
         parts: [
@@ -544,9 +676,45 @@ export async function transcribeAndDetectLanguage(params: {
   if (!params.audioBase64.trim() || !params.mimeType.trim()) {
     throw new Error('Audio data and MIME type are required.');
   }
+  try {
+    return await transcribeWithGemini(params);
+  } catch (error) {
+    // No speech is a real answer, not a Gemini failure.
+    if (error instanceof Error && /No speech was detected/.test(error.message)) throw error;
+    return transcribeWithWhisper(params.audioBase64, 'transcribe', error);
+  }
+}
+
+/** Backup speech-to-text: Cloudflare Whisper. */
+async function transcribeWithWhisper(
+  audioBase64: string,
+  task: string,
+  geminiError: unknown
+): Promise<{ transcript: string; language: LanguageCode }> {
+  const startedAt = Date.now();
+  try {
+    const result = await withTimeout(timeLimitMs('audio'), (signal) => cloudflareWhisper({ audioBase64, signal }));
+    recordCall({ at: new Date().toISOString(), task, provider: 'cloudflare', model: 'whisper-large-v3-turbo', ms: Date.now() - startedAt, ok: true, tried: ['gemini', 'cloudflare-whisper'] });
+    const transcript = result.text.trim();
+    if (!transcript) throw new Error('No speech was detected. Please speak clearly and try again.');
+    const detected = detectFarmerQuestionLanguage(transcript);
+    const fromWhisper = result.language === 'te' || result.language === 'hi' || result.language === 'en' ? result.language : null;
+    return { transcript, language: detected !== 'en' ? detected : fromWhisper || 'en' };
+  } catch (error) {
+    if (error instanceof Error && /No speech was detected/.test(error.message)) throw error;
+    console.warn(`[ai] ${task}: whisper failed: ${error instanceof Error ? error.message : error}`);
+    throw geminiError instanceof Error ? geminiError : new Error('Voice could not be understood right now. Please type your question.');
+  }
+}
+
+async function transcribeWithGemini(params: {
+  audioBase64: string;
+  mimeType: string;
+}): Promise<{ transcript: string; language: LanguageCode }> {
 
   const ai = getGeminiClient();
   const response = await generateContentWithFallback(ai, {
+    task: 'transcribe',
     model: PRIMARY_GEMINI_MODEL,
     contents: {
       parts: [
@@ -633,8 +801,26 @@ export async function detectKisanWakeCall(params: {
   audioBase64: string;
   mimeType: string;
 }): Promise<{ transcript: string; calledKisan: boolean; language: LanguageCode }> {
+  try {
+    return await detectWakeWithGemini(params);
+  } catch (error) {
+    // Backup: Whisper transcript + the exact-name check.
+    try {
+      const { transcript, language } = await transcribeWithWhisper(params.audioBase64, 'wake', error);
+      return { transcript, calledKisan: transcriptHasKisanName(transcript), language };
+    } catch {
+      return { transcript: '', calledKisan: false, language: 'en' };
+    }
+  }
+}
+
+async function detectWakeWithGemini(params: {
+  audioBase64: string;
+  mimeType: string;
+}): Promise<{ transcript: string; calledKisan: boolean; language: LanguageCode }> {
   const ai = getGeminiClient();
   const response = await generateContentWithFallback(ai, {
+    task: 'wake-word',
     model: PRIMARY_GEMINI_MODEL,
     contents: {
       parts: [
@@ -738,6 +924,7 @@ Return a JSON verdict:
 Keep all text free of markdown symbols.`;
 
   const response = await generateContentWithFallback(ai, {
+    task: 'sow-advice',
     model: PRIMARY_GEMINI_MODEL,
     contents: `Give best-time-to-sow advice for ${params.crop} in ${params.location} for ${params.currentMonth}.`,
     config: {
@@ -814,6 +1001,7 @@ Respond in JSON strictly in ${langPrompt} Keep sentences short, clear, and free 
 4. summary: 2 concise encouraging sentences summarizing the best next step for the farmer.`;
 
   const response = await generateContentWithFallback(ai, {
+    task: 'sell-advice',
     model: PRIMARY_GEMINI_MODEL,
     contents: `Provide selling channels, price improvement tips, and profit advice for ${params.quantityKg} kg of ${params.crop} in ${params.location}.`,
     config: {
@@ -897,6 +1085,7 @@ Return JSON with:
 - note: 1-2 short sentences in ${langPrompt} clearly stating this is an approximate estimate and advising the farmer to confirm at the nearby market. Free of markdown symbols.`;
 
   const response = await generateContentWithFallback(ai, {
+    task: 'price-estimate',
     model: PRIMARY_GEMINI_MODEL,
     contents: `Estimate an approximate current INR per kg price range for "${params.crop}" in ${params.location}, India.`,
     config: {
@@ -985,6 +1174,7 @@ Respond in JSON strictly in ${langPrompt} Keep all sentences short, simple, prac
 - steps: 5 short step-by-step actions from seed/sapling prep to harvest.`;
 
   const response = await generateContentWithFallback(ai, {
+    task: 'space-plan',
     model: PRIMARY_GEMINI_MODEL,
     contents: `Create a ${params.spaceType} growing plan for ${params.crop.name.en} in ${params.location}.`,
     config: {
@@ -1038,6 +1228,9 @@ Respond in JSON strictly in ${langPrompt} Keep all sentences short, simple, prac
 }
 
 // Generate spoken audio using Gemini TTS
+/** Gemini voice is skipped for a while after it fails (quota, outage). */
+let ttsCooldownUntil = 0;
+
 export async function generateSpeechAudio(
   text: string,
   language: LanguageCode
@@ -1069,12 +1262,17 @@ export async function generateSpeechAudio(
     model: selectedModel,
   });
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  // One quick try: when Gemini voice is slow or out of quota, the app speaks with the
+  // phone/browser voice at once instead of making the farmer wait for retries.
+  if (!ai) throw new Error('Gemini voice is not configured.');
+  if (Date.now() < ttsCooldownUntil) throw new Error('Gemini voice is cooling down after a failure.');
+  for (let attempt = 0; attempt < 1; attempt += 1) {
     try {
-      response = await ai.models.generateContent({
+      response = await withTimeout(Number(process.env.TTS_TIMEOUT_MS) || 9000, (signal) => ai.models.generateContent({
         model: selectedModel,
         contents: `Language: ${languageInstruction} Locale: ${languageCode}. Read only the following text naturally, with correct pronunciation. Do not translate or add explanations:\n${text}`,
         config: {
+          abortSignal: signal,
           responseModalities: ['AUDIO'],
           speechConfig: {
             languageCode,
@@ -1085,42 +1283,18 @@ export async function generateSpeechAudio(
             },
           },
         },
-      });
+      }));
       const hasAudio = response.candidates?.[0]?.content?.parts?.some(
         (part) => part.inlineData?.data
       );
-
-      console.log('[TTS DEBUG] Response received:', {
-  candidates: response.candidates?.length,
-  finishReason: response.candidates?.[0]?.finishReason,
-  parts: response.candidates?.[0]?.content?.parts?.map((part) => ({
-    hasAudio: !!part.inlineData?.data,
-    mimeType: part.inlineData?.mimeType,
-    text: part.text,
-  })),
-  });
-      if (hasAudio) {
-        console.info('[UrbanKisan TTS] Gemini API status', {
-          attempt: attempt + 1,
-          status: 'audio-returned',
-        });
-        break;
-      }
+      if (hasAudio) break;
       lastError = new Error('Gemini did not return audio data.');
-      if (attempt === 2) break;
-      await new Promise((resolve) => setTimeout(resolve, 1200 * (attempt + 1)));
+      response = undefined;
     } catch (error) {
       lastError = error;
       const message = error instanceof Error ? error.message : String(error);
-      console.error('[UrbanKisan TTS] Gemini API error', {
-        attempt: attempt + 1,
-        model: selectedModel,
-        error: message.slice(0, 1500),
-      });
-      const temporary =
-        /500|503|INTERNAL|UNAVAILABLE|429|RESOURCE_EXHAUSTED|retry/i.test(message);
-      if (!temporary || attempt === 2) break;
-      await new Promise((resolve) => setTimeout(resolve, 1200 * (attempt + 1)));
+      console.error('[UrbanKisan TTS] Gemini voice failed:', message.slice(0, 300));
+      ttsCooldownUntil = Date.now() + (/429|RESOURCE_EXHAUSTED|quota/i.test(message) ? 5 * 60_000 : 30_000);
     }
   }
 

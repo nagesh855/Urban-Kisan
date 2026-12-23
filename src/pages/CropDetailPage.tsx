@@ -21,7 +21,8 @@ import { BackButton } from '../components/BackButton';
 import { CropVisual, seasonToTranslationKey } from '../components/CropVisual';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import type { CropGuideItem, SpaceGrowingPlan, SpaceType } from '../types';
+import type { CropGuideItem, FertilizerSuggestion, SpaceGrowingPlan, SpaceType } from '../types';
+import { FertilizerCards } from '../components/FertilizerCards';
 import { speakText, stopSpeaking } from '../utils/mediaAndSpeech';
 
 export function CropDetailPage() {
@@ -40,6 +41,7 @@ export function CropDetailPage() {
 
   const [selectedSpace, setSelectedSpace] = useState<SpaceType | null>(null);
   const [plan, setPlan] = useState<SpaceGrowingPlan | null>(null);
+  const [fertilizers, setFertilizers] = useState<FertilizerSuggestion[]>([]);
   const [planLoading, setPlanLoading] = useState(false);
   const [planError, setPlanError] = useState('');
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -111,11 +113,12 @@ export function CropDetailPage() {
           language,
         }),
       });
-      const json = (await res.json()) as { plan?: SpaceGrowingPlan; error?: string };
+      const json = (await res.json()) as { plan?: SpaceGrowingPlan; fertilizers?: FertilizerSuggestion[]; error?: string };
       if (!res.ok || !json.plan) {
         throw new Error(json.error || t('errorGeneric'));
       }
       setPlan(json.plan);
+      setFertilizers(json.fertilizers || []);
     } catch (err) {
       setPlanError(err instanceof Error ? err.message : t('errorGeneric'));
     } finally {
@@ -439,6 +442,7 @@ export function CropDetailPage() {
             )}
           </div>
         )}
+        {plan && !planLoading && <FertilizerCards suggestions={fertilizers} />}
       </section>
 
       {/* 8 Simple Crop Guide Sections */}

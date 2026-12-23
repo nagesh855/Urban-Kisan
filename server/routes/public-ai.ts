@@ -133,13 +133,29 @@ router.post('/ask', async (req, res) => {
         ? requestedLanguage
         : detectFarmerQuestionLanguage(question);
 
+    // Recent turns of the voice conversation, so follow-up questions keep their context.
+    const recentChat = (Array.isArray(body.history) ? body.history : [])
+      .slice(-6)
+      .filter(
+        (turn): turn is { role: string; text: string } =>
+          !!turn && typeof (turn as { text?: unknown }).text === 'string'
+      )
+      .map((turn, index) => ({
+        id: `h${index}`,
+        farmerId: 'guest',
+        role: turn.role === 'assistant' ? 'assistant' : 'user',
+        text: turn.text.slice(0, 1500),
+        language,
+        createdAt: new Date().toISOString(),
+      })) as unknown as Parameters<typeof askFarmingAssistant>[0]['recentChat'];
+
     const answer = await askFarmingAssistant({
       question,
       language,
       farmerName: 'Guest',
       farmerLocation: 'India',
       farmerCrops: [],
-      recentChat: [],
+      recentChat,
     });
 
     res.json({ answer });

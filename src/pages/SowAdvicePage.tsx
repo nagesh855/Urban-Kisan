@@ -16,7 +16,8 @@ import { BackButton } from '../components/BackButton';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import type { TranslationKey } from '../i18n/translations';
-import type { SowAdviceResult } from '../types';
+import type { FertilizerSuggestion, SowAdviceResult } from '../types';
+import { FertilizerCards } from '../components/FertilizerCards';
 import { speakText, stopSpeaking } from '../utils/mediaAndSpeech';
 
 const CROP_CHOICES: Array<{ id: string; labelKey: TranslationKey }> = [
@@ -40,6 +41,7 @@ export function SowAdvicePage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [advice, setAdvice] = useState<SowAdviceResult | null>(null);
+  const [fertilizers, setFertilizers] = useState<FertilizerSuggestion[]>([]);
   const [isSpeaking, setIsSpeaking] = useState(false);
 
   useEffect(() => {
@@ -65,12 +67,14 @@ export function SowAdvicePage() {
       });
       const json = (await res.json()) as {
         advice?: SowAdviceResult;
+        fertilizers?: FertilizerSuggestion[];
         error?: string;
       };
       if (!res.ok || !json.advice) {
         throw new Error(json.error || t('errorGeneric'));
       }
       setAdvice(json.advice);
+      setFertilizers(json.fertilizers || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('errorGeneric'));
     } finally {
@@ -261,6 +265,7 @@ export function SowAdvicePage() {
           </div>
         </section>
       )}
+      {advice && !loading && <FertilizerCards suggestions={fertilizers} />}
     </div>
   );
 }

@@ -1,4 +1,8 @@
 import express from 'express';
+import { aiStatus } from '../ai/router.ts';
+import { deleteFertilizer, listFertilizers, upsertFertilizer } from '../db.ts';
+import { isCloudinaryConfigured, storeImage } from '../cloudinary.ts';
+import type { FertilizerCategory, FertilizerProduct } from '../types.ts';
 import type { Response } from 'express';
 import { requireAuth, requireRole } from '../auth.ts';
 import type { AuthenticatedRequest } from '../auth.ts';
@@ -121,6 +125,11 @@ export function createAdminRouter(): express.Router {
     res.json(overview);
   });
 
+  // Which AI providers are set up, cooling down after failures, and who answered recently.
+  router.get('/ai-status', (_req: AuthenticatedRequest, res: Response) => {
+    res.json(aiStatus());
+  });
+
   // Farmers Management (list + block/unblock)
   router.get('/farmers', (_req: AuthenticatedRequest, res: Response) => {
     res.json({ farmers: getAdminFarmersWithDetails() });
@@ -142,6 +151,48 @@ export function createAdminRouter(): express.Router {
   });
 
   // Admin Crop Catalog CRUD (3 languages)
+  // Fertilizer & plant-care catalog (shown to farmers with photo and price)
+  router.get('/fertilizers', (_req: AuthenticatedRequest, res: Response) => {
+    res.json({ fertilizers: listFertilizers(true), cloudinary: isCloudinaryConfigured() });
+  });
+
+  const saveFertilizer = async (req: AuthenticatedRequest, res: Response, id?: string) => {
+    const parsed = parseFertilizerPayload((req.body || {}) as Record<string, unknown>);
+    if (!parsed.ok) {
+      res.status(400).json({ error: parsed.error });
+      return;
+    }
+    // A newly chosen photo arrives as a data URL: store it on Cloudinary.
+    const imageUrl = parsed.data.imageUrl ? await storeImage(parsed.data.imageUrl, 'fertilizers') : undefined;
+    const fertilizer = await upsertFertilizer({ ...parsed.data, imageUrl, id });
+    res.json({ fertilizer });
+  };
+
+  router.post('/fertilizers', (req: AuthenticatedRequest, res: Response) => void saveFertilizer(req, res));
+  router.put('/fertilizers/:id', (req: AuthenticatedRequest, res: Response) =>
+    void saveFertilizer(req, res, String(req.params.id))
+  );
+  router.delete('/fertilizers/:id', async (req: AuthenticatedRequest, res: Response) => {
+    const removed = await deleteFertilizer(String(req.params.id));
+    if (!removed) {
+      res.status(404).json({ error: 'Fertilizer not found.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  // Generic image upload for admin forms (crop pictures etc.) -> Cloudinary URL.
+  router.post('/upload-image', async (req: AuthenticatedRequest, res: Response) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const dataUrl = typeof body.imageDataUrl === 'string' ? body.imageDataUrl : '';
+    if (!/^data:image\/(png|jpe?g|webp);base64,/i.test(dataUrl) || dataUrl.length > 8_000_000) {
+      res.status(400).json({ error: 'Please choose a JPG, PNG or WebP image under 6 MB.' });
+      return;
+    }
+    const folder = typeof body.folder === 'string' && /^[a-z-]{2,30}$/.test(body.folder) ? body.folder : 'misc';
+    res.json({ url: await storeImage(dataUrl, folder), cloudinary: isCloudinaryConfigured() });
+  });
+
   router.get('/crops-catalog', (_req: AuthenticatedRequest, res: Response) => {
     res.json({ crops: listCropCatalog() });
   });
@@ -416,3 +467,51 @@ function validateCropCatalogPayload(body: Record<string, unknown>):
   };
 }
 
+
+const FERTILIZER_CATEGORIES: FertilizerCategory[] = ['organic', 'bio', 'chemical', 'micronutrient', 'pest_control'];
+
+function parseFertilizerPayload(body: Record<string, unknown>):
+  | { ok: true; data: Omit<FertilizerProduct, 'id' | 'slug' | 'updatedAt'> }
+  | { ok: false; error: string } {
+  const name = parseLocalizedField(body.name, 'Fertilizer Name');
+  if (!name.ok) return name;
+  const description = parseLocalizedField(body.description, 'Description');
+  if (!description.ok) return description;
+  const usage = parseLocalizedField(body.usage, 'How to use');
+  if (!usage.ok) return usage;
+  const category = FERTILIZER_CATEGORIES.find((item) => item === body.category);
+  if (!category) return { ok: false, error: 'Please choose a valid category.' };
+  const priceMin = Number(body.priceMin);
+  const priceMax = Number(body.priceMax);
+  if (!Number.isFinite(priceMin) || priceMin < 0 || !Number.isFinite(priceMax) || priceMax < priceMin || priceMax > 1_000_000) {
+    return { ok: false, error: 'Please enter a valid price range (minimum ≤ maximum).' };
+  }
+  const packSize = typeof body.packSize === 'string' ? body.packSize.trim().slice(0, 40) : '';
+  if (!packSize) return { ok: false, error: 'Please enter the pack size (e.g. 1 kg).' };
+  const goodFor = (Array.isArray(body.goodFor) ? body.goodFor : typeof body.goodFor === 'string' ? body.goodFor.split(',') : [])
+    .map((tag) => String(tag).trim().toLowerCase())
+    .filter((tag) => /^[a-z_-]{2,30}$/.test(tag))
+    .slice(0, 20);
+  const safetyRaw = body.safety as Record<string, unknown> | undefined;
+  const safety = safetyRaw && (safetyRaw.en || safetyRaw.te || safetyRaw.hi) ? parseLocalizedField(safetyRaw, 'Safety') : null;
+  if (safety && !safety.ok) return safety;
+  const imageUrl = typeof body.imageUrl === 'string' && body.imageUrl.trim() ? body.imageUrl.trim() : undefined;
+  return {
+    ok: true,
+    data: {
+      name: name.value,
+      category,
+      npk: typeof body.npk === 'string' ? body.npk.trim().slice(0, 20) : '',
+      description: description.value,
+      usage: usage.value,
+      goodFor: goodFor.length ? goodFor : ['all'],
+      packSize,
+      priceMin: Math.round(priceMin * 100) / 100,
+      priceMax: Math.round(priceMax * 100) / 100,
+      priceNote: typeof body.priceNote === 'string' && body.priceNote.trim() ? body.priceNote.trim().slice(0, 80) : 'Approximate shop price',
+      imageUrl,
+      safety: safety && safety.ok ? safety.value : undefined,
+      active: body.active !== false,
+    },
+  };
+}

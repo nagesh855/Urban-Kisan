@@ -29,6 +29,15 @@ import {
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { isNativeApp } from '../native/platform';
+import { apiSocketUrl } from '../offline/apiBridge';
+import { TurnVoiceSession } from '../offline/offlineVoice';
+import { cloudTurnEngine, phoneTurnEngine, type TurnVoiceEngine } from '../voice/turnEngines';
+
+/** Gemini Live must connect within this time, or Kisan uses the backup AI. */
+const LIVE_CONNECT_TIMEOUT_MS = 5000;
+/** Gemini Live must start answering within this time after the farmer stops speaking. */
+const LIVE_REPLY_TIMEOUT_MS = 8000;
+import { shouldUsePhoneAi } from '../offline/offlineAi';
 import { speakable } from '../utils/speakable';
 import {
   ensureNativeSpeechPermission,
@@ -341,6 +350,14 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   const welcomePlayingRef = useRef(false);
   const speechFallbackTimerRef = useRef<number | null>(null);
   const receivedLiveAudioRef = useRef(false);
+  /** Set while Kisan talks turn by turn (backup AI or phone AI) instead of Gemini Live. */
+  const offlineSessionRef = useRef<TurnVoiceSession | null>(null);
+  const liveReadyTimerRef = useRef<number | null>(null);
+  const replyWatchdogRef = useRef<number | null>(null);
+  const messagesRef = useRef<VoiceMessage[]>([]);
+  messagesRef.current = messages;
+  const currentLanguageRef = useRef<LanguageCode>(language);
+  currentLanguageRef.current = currentLanguage;
   const clearGoodbyeTimer = () => {
     if (goodbyeTimerRef.current !== null) {
       window.clearTimeout(goodbyeTimerRef.current);
@@ -518,6 +535,12 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   // ------------------------------------------------------------ session teardown
 
   const releaseResources = () => {
+    if (liveReadyTimerRef.current !== null) window.clearTimeout(liveReadyTimerRef.current);
+    if (replyWatchdogRef.current !== null) window.clearTimeout(replyWatchdogRef.current);
+    liveReadyTimerRef.current = null;
+    replyWatchdogRef.current = null;
+    offlineSessionRef.current?.stop();
+    offlineSessionRef.current = null;
     clearSpeechFallbackTimer();
     if (isNativeApp) nativeStopSpeaking();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -1063,6 +1086,101 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  /** Runs Kisan turn by turn on the given engine (backup AI online, or phone AI offline). */
+  const startTurnSession = (
+    engine: TurnVoiceEngine,
+    sessionLanguage: LanguageCode,
+    firstQuestion: string | null,
+    options: { retry?: boolean; history?: Array<{ role: 'user' | 'assistant'; text: string }> } = {}
+  ) => {
+    const session = new TurnVoiceSession(
+      sessionLanguage,
+      engine,
+      {
+        onState: (state) => setVoiceState(state),
+        onStatus: (text) => setLiveStatus(text),
+        addMessage: (role, text, messageLanguage) => {
+          const id = nextId();
+          setMessages((previous) => [...previous, { id, role, text, language: messageLanguage }]);
+          return id;
+        },
+        updateMessage: (id, text) =>
+          setMessages((previous) => previous.map((message) => (message.id === id ? { ...message, text } : message))),
+        onLanguage: (next) => setCurrentLanguage(next),
+        onEnd: (failure) => {
+          offlineSessionRef.current = null;
+          endSession(failure, { keepMessages: Boolean(failure) });
+        },
+        isStopPhrase: (text) => isStopPhrase(text) || isGoodbye(text),
+      },
+      options.history
+    );
+    offlineSessionRef.current = session;
+    if (firstQuestion && options.retry) session.retry(firstQuestion);
+    else session.start(firstQuestion);
+  };
+
+  /**
+   * Gemini Live failed (no connection within a few seconds, dropped, quota, or no reply):
+   * switch straight to turn-by-turn voice on the backup AI. The conversation stays on
+   * screen and an unanswered question is answered without the farmer repeating it.
+   */
+  const switchToBackupVoice = (reason: string) => {
+    if (!activeRef.current || offlineSessionRef.current) return;
+    console.warn('[Kisan] switching to backup voice:', reason);
+    clearLiveTimers();
+    const unanswered = pendingFirstTurnRef.current || (awaitingResponseRef.current ? inputTurnTextRef.current.trim() : '') || null;
+    const alreadyOnScreen = !pendingFirstTurnRef.current && Boolean(unanswered);
+    // Close the Live socket and microphone, keep the conversation.
+    const socket = socketRef.current;
+    socketRef.current = null;
+    if (socket) {
+      socket.onopen = null;
+      socket.onclose = null;
+      socket.onerror = null;
+      socket.onmessage = null;
+      try {
+        socket.close(1000, 'Switching to backup voice');
+      } catch {
+        // already closed
+      }
+    }
+    stopPlayback();
+    micReaderRef.current?.stop();
+    micReaderRef.current = null;
+    micStreamRef.current?.getTracks().forEach((track) => track.stop());
+    micStreamRef.current = null;
+    pendingFirstTurnRef.current = null;
+    awaitingResponseRef.current = false;
+    inputTurnTextRef.current = '';
+    setError('');
+    setVoiceState('processing');
+    const history = messagesRef.current
+      .filter((message) => message.text && message.text !== '…')
+      .slice(-6)
+      .map((message) => ({ role: message.role, text: message.text }));
+    const engine = !navigator.onLine && isNativeApp ? phoneTurnEngine : cloudTurnEngine;
+    startTurnSession(engine, currentLanguageRef.current, unanswered, { retry: alreadyOnScreen, history });
+  };
+
+  const clearLiveTimers = () => {
+    if (liveReadyTimerRef.current !== null) window.clearTimeout(liveReadyTimerRef.current);
+    if (replyWatchdogRef.current !== null) window.clearTimeout(replyWatchdogRef.current);
+    liveReadyTimerRef.current = null;
+    replyWatchdogRef.current = null;
+  };
+
+  /** If Gemini Live does not start replying soon after the farmer spoke, use the backup. */
+  const armReplyWatchdog = () => {
+    if (replyWatchdogRef.current !== null) window.clearTimeout(replyWatchdogRef.current);
+    replyWatchdogRef.current = window.setTimeout(() => {
+      replyWatchdogRef.current = null;
+      if (activeRef.current && awaitingResponseRef.current && !outputTextRef.current && !receivedLiveAudioRef.current) {
+        switchToBackupVoice('no reply from Gemini Live');
+      }
+    }, LIVE_REPLY_TIMEOUT_MS);
+  };
+
   const startConversation = async (wakeText: string) => {
     if (activeRef.current || !enabledRef.current) return;
     stopWake(); // one microphone at a time
@@ -1083,6 +1201,33 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       isExactKisanWakeText(wakeText) || !remainder
         ? null
         : remainder;
+
+    // No internet (or the farmer chose "Phone AI"): talk through the phone's own model.
+    if (isNativeApp && (await shouldUsePhoneAi())) {
+      if (activeRef.current) return;
+      const firstQuestion = pendingFirstTurnRef.current;
+      pendingFirstTurnRef.current = null;
+      const sessionLanguage = latest.current.language;
+      activeRef.current = true;
+      setActive(true);
+      setError('');
+      setMessages([]);
+      setCurrentLanguage(sessionLanguage);
+      setVoiceState('processing');
+      setLiveStatus('Phone AI (offline)');
+      if (!(await ensureNativeSpeechPermission())) {
+        setPermissionStatus('Microphone unavailable');
+        if (!firstQuestion) {
+          endSession(TE_ERRORS.micDenied);
+          return;
+        }
+      } else {
+        setPermissionStatus('Microphone permission granted');
+      }
+      if (!activeRef.current) return;
+      startTurnSession(phoneTurnEngine, sessionLanguage, firstQuestion);
+      return;
+    }
 
     activeRef.current = true;
     setActive(true);
@@ -1118,9 +1263,14 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     micStreamRef.current = stream;
     setPermissionStatus('Microphone permission granted');
 
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const socket = new WebSocket(`${protocol}//${window.location.host}/api/live`);
+    const socket = new WebSocket(apiSocketUrl('/api/live'));
     socketRef.current = socket;
+    // Gemini Live must be ready quickly; otherwise the backup AI takes over without waiting.
+    clearLiveTimers();
+    liveReadyTimerRef.current = window.setTimeout(() => {
+      liveReadyTimerRef.current = null;
+      if (socketRef.current === socket) switchToBackupVoice('Gemini Live did not connect in time');
+    }, LIVE_CONNECT_TIMEOUT_MS);
 
     socket.onopen = () => setLiveStatus('Connecting to Gemini Live…');
 
@@ -1134,6 +1284,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
 
       if (message.type === 'ready') {
         // "Connected" only after the server confirms the Gemini Live session.
+        if (liveReadyTimerRef.current !== null) window.clearTimeout(liveReadyTimerRef.current);
+        liveReadyTimerRef.current = null;
         setLiveStatus('Connected');
         setVoiceState('listening');
         receivedLiveAudioRef.current = false;
@@ -1147,6 +1299,9 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
             playedAudioChunksRef.current.clear();
             lastOutputChunkRef.current = '';
             socket.send(JSON.stringify({ type: 'text', text: firstTurn }));
+            // Keep the question so the backup can answer it if Gemini stays silent.
+            inputTurnTextRef.current = firstTurn;
+            armReplyWatchdog();
           }
         }
       } else if (message.type === 'barge_in') {
@@ -1188,6 +1343,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         }
         awaitingResponseRef.current = true;
         inputTurnTextRef.current = `${inputTurnTextRef.current}${message.text}`;
+        armReplyWatchdog();
         const text = inputTurnTextRef.current.trim();
         if (isStopPhrase(text)) {
           // "కిసాన్ ఆపు": stop at once (also cuts off any reply) and listen for the name again.
@@ -1216,6 +1372,8 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         });
       } else if (message.type === 'output_text' && message.text) {
         if (!awaitingResponseRef.current) return;
+        if (replyWatchdogRef.current !== null) window.clearTimeout(replyWatchdogRef.current);
+        replyWatchdogRef.current = null;
         if (message.text === lastOutputChunkRef.current) return;
         lastOutputChunkRef.current = message.text;
         outputTextRef.current = `${outputTextRef.current}${message.text}`;
@@ -1241,10 +1399,14 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         }, 2200);
         // Text alone never switches to 'speaking'; playback of the audio does.
       } else if (message.type === 'audio' && message.audioBase64) {
+        if (replyWatchdogRef.current !== null) window.clearTimeout(replyWatchdogRef.current);
+        replyWatchdogRef.current = null;
         decodeAndQueuePcm(message.audioBase64, message.mimeType || 'audio/pcm;rate=24000');
       } else if (message.type === 'tool_call' && message.calls?.length) {
         void handleToolCalls(socket, message.calls);
       } else if (message.type === 'turn_complete') {
+        if (replyWatchdogRef.current !== null) window.clearTimeout(replyWatchdogRef.current);
+        replyWatchdogRef.current = null;
         awaitingResponseRef.current = false;
         outputTextRef.current = '';
         outputMessageIdRef.current = null;
@@ -1254,22 +1416,22 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
         handledLanguageSwitchRef.current = null;
         if (playbackSourcesRef.current.size === 0) setVoiceState('listening');
       } else if (message.type === 'error') {
-        // Technical detail goes to the console; the farmer sees one stable Telugu message.
+        // Gemini Live failed (quota, outage): continue at once on the backup AI.
         console.error('[Kisan] voice service error:', message.message);
-        endSession(TE_ERRORS.disconnected);
+        switchToBackupVoice(`Gemini Live error: ${message.message || 'unknown'}`);
       }
     };
 
-    // Connection failures show one stable message; nothing is retried automatically.
+    // Connection failures switch to the backup AI instead of stopping the conversation.
     socket.onerror = () => {
       if (socketRef.current === socket && activeRef.current) {
-        endSession(TE_ERRORS.connect);
+        switchToBackupVoice('Gemini Live connection error');
       }
     };
     socket.onclose = (event) => {
       if (socketRef.current === socket && activeRef.current) {
         console.error('[Kisan] voice socket closed:', event.code, event.reason);
-        endSession(TE_ERRORS.disconnected);
+        switchToBackupVoice(`Gemini Live closed (${event.code})`);
       }
     };
 
@@ -1305,6 +1467,10 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   const sendText = (text: string) => {
     const cleanText = text.trim();
     if (!cleanText) return;
+    if (activeRef.current && offlineSessionRef.current) {
+      offlineSessionRef.current.sendText(cleanText);
+      return;
+    }
     if (isGreetingText(cleanText)) {
       if (!activeRef.current) {
         startConversationRef.current(cleanText);
@@ -1318,11 +1484,18 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       return;
     }
     const socket = socketRef.current;
-    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      // Live is still connecting or gone: answer on the backup instead of dropping the question.
+      pendingFirstTurnRef.current = cleanText;
+      switchToBackupVoice('typed question while Gemini Live was not ready');
+      return;
+    }
     awaitingResponseRef.current = true;
     playedAudioChunksRef.current.clear();
     lastOutputChunkRef.current = '';
     socket.send(JSON.stringify({ type: 'text', text: cleanText }));
+    inputTurnTextRef.current = cleanText;
+    armReplyWatchdog();
   };
 
   // ------------------------------------------------------------ lifecycle

@@ -48,6 +48,9 @@ import {
   getSavedLatestPricesSummary,
 } from '../prices.ts';
 import { getRealWeatherForFarmer } from '../weather.ts';
+import { listFertilizers } from '../db.ts';
+import { suggestFertilizers } from '../fertilizerCatalog.ts';
+import { storeImage } from '../cloudinary.ts';
 import { speakWithLive } from '../liveSpeech.ts';
 import type { CropSeason, LanguageCode, SellProfitCosts, SpaceType, WeatherSnapshot } from '../types.ts';
 
@@ -121,6 +124,11 @@ export function createFarmerRouter(): express.Router {
     }
     const data = getFarmerDashboardCollections(user);
     res.json({ crops: data.crops });
+  });
+
+  // Fertilizer & plant-care catalog (name, price, photo) - cached by the app for offline use
+  router.get('/fertilizers', (_req: AuthenticatedRequest, res: Response) => {
+    res.json({ fertilizers: listFertilizers() });
   });
 
   // Crop Guide Catalog
@@ -197,7 +205,8 @@ export function createFarmerRouter(): express.Router {
         location: user.location || 'India',
         language,
       });
-      res.json({ plan });
+      const fertilizers = suggestFertilizers(listFertilizers(), { cropSlug: crop.slug, text: `${plan.fertilizer} ${crop.fertilizer.en}`, stage: 'growing' }, language);
+      res.json({ plan, fertilizers });
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Could not generate growing plan right now.';
@@ -456,7 +465,8 @@ export function createFarmerRouter(): express.Router {
         forecast: weather.dailyForecast,
         language: lang,
       });
-      res.json({ advice, weather });
+      const fertilizers = suggestFertilizers(listFertilizers(), { text: `${crop} ${advice.risks.join(' ')}`, cropSlug: crop.toLowerCase(), stage: 'sowing' }, lang);
+      res.json({ advice, weather, fertilizers });
     } catch (err) {
       const message =
         err instanceof Error
@@ -591,6 +601,8 @@ export function createFarmerRouter(): express.Router {
 
     const language = resolveLanguage(body.language, user.preferredLanguage);
 
+    // Photo upload (Cloudinary) runs while the AI looks at the plant: no extra waiting.
+    const storedImage = storeImage(parsedImage.cleanUrl, 'scans');
     try {
       const result = await analyzePlantImage({
         imageBase64: parsedImage.base64,
@@ -603,12 +615,23 @@ export function createFarmerRouter(): express.Router {
         savedRecord = await addScanHistoryRecord({
           farmerId: user.id,
           language,
-          imageDataUrl: parsedImage.cleanUrl,
+          imageDataUrl: await storedImage,
           result,
         });
       }
 
-      res.json({ result, savedRecord });
+      const fertilizers = result.isPlantClear
+        ? suggestFertilizers(
+            listFertilizers(),
+            {
+              text: [result.problem, result.cause, ...result.organic_treatment].join(' '),
+              problemCategory: result.problemCategory,
+              cropSlug: result.crop.toLowerCase().trim(),
+            },
+            language
+          )
+        : [];
+      res.json({ result, savedRecord, fertilizers });
     } catch (err) {
       const message =
         err instanceof Error

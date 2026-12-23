@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   Bell,
   Camera,
+  Cpu,
   Home,
   IndianRupee,
   LogOut,
@@ -12,6 +13,7 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { isNativeApp } from '../native/platform';
 import type { AppRoute, LanguageCode } from '../types';
 import { AskAiPage } from '../pages/AskAiPage';
 import { WeatherAlertCenter } from './WeatherAlertCenter';
@@ -138,6 +140,7 @@ export function AppShell({ children }: AppShellProps) {
     { route: '/admin', label: t('navAdminOverview') },
     { route: '/admin/farmers', label: t('navAdminFarmers') },
     { route: '/admin/crops', label: t('navAdminCrops') },
+    { route: '/admin/fertilizers', label: 'Fertilizers & AI' },
     { route: '/admin/prices', label: t('navManagePrices') },
     { route: '/admin/announcements', label: t('navAdminAnnouncements') },
     { route: '/admin/analytics', label: t('navAdminAnalytics') },
@@ -224,6 +227,22 @@ export function AppShell({ children }: AppShellProps) {
                 );
               })}
             </div>
+
+            {isNativeApp && (
+              <button
+                type="button"
+                onClick={() => navigate('/offline-ai')}
+                aria-label="Offline AI"
+                title="Offline AI"
+                className={`relative min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-green-700 ${
+                  currentRoute === '/offline-ai'
+                    ? 'bg-green-700 text-white'
+                    : 'bg-[#f3ece3] hover:bg-[#eadfce] text-[#2b1d14]'
+                }`}
+              >
+                <Cpu className="w-5 h-5" aria-hidden="true" />
+              </button>
+            )}
 
             {isFarmer && (
               <button

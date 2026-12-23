@@ -372,6 +372,7 @@ export type AppRoute =
   | '/dashboard'
   | '/scan'
   | '/ask-ai'
+  | '/offline-ai'
   | '/prices'
   | '/sell-profit'
   | '/crops'
@@ -382,6 +383,33 @@ export type AppRoute =
   | '/admin'
   | '/admin/farmers'
   | '/admin/crops'
+  | '/admin/fertilizers'
   | '/admin/prices'
   | '/admin/announcements'
   | '/admin/analytics';
+
+export type FertilizerCategory = 'organic' | 'bio' | 'chemical' | 'micronutrient' | 'pest_control';
+
+export interface FertilizerProduct {
+  id: string;
+  slug: string;
+  name: LocalizedString;
+  category: FertilizerCategory;
+  npk: string;
+  description: LocalizedString;
+  usage: LocalizedString;
+  goodFor: string[];
+  packSize: string;
+  priceMin: number;
+  priceMax: number;
+  priceNote: string;
+  imageUrl?: string;
+  safety?: LocalizedString;
+  active: boolean;
+  updatedAt: string;
+}
+
+export interface FertilizerSuggestion {
+  product: FertilizerProduct;
+  reason: string;
+}

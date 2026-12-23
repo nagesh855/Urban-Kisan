@@ -9,6 +9,8 @@ const serverUrl = (process.env.CAP_SERVER_URL || 'https://urbankisan-ai.onrender
 const run = (cmd) => execSync(cmd, { cwd: root, stdio: 'inherit', env: process.env });
 
 console.log(`\nUrbanKisan Android app -> ${serverUrl}\n`);
+// The bundled app sends its API calls to this server.
+process.env.VITE_API_ORIGIN = serverUrl;
 run('npm run build');
 
 const offline = fs.readFileSync(path.join(root, 'mobile', 'offline.html'), 'utf8').replaceAll('__SERVER_URL__', serverUrl);

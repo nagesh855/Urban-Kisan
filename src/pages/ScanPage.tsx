@@ -18,7 +18,8 @@ import {
 import { BackButton } from '../components/BackButton';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import type { PlantScanResult, ScanHistoryItem } from '../types';
+import type { FertilizerSuggestion, PlantScanResult, ScanHistoryItem } from '../types';
+import { FertilizerCards } from '../components/FertilizerCards';
 import { compressImageToDataUrl, speakText, stopSpeaking } from '../utils/mediaAndSpeech';
 import { registerCameraController, type VoiceScanOutcome } from '../voice/cameraBridge';
 
@@ -37,6 +38,7 @@ export function ScanPage() {
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState('');
   const [activeResult, setActiveResult] = useState<PlantScanResult | null>(null);
+  const [fertilizers, setFertilizers] = useState<FertilizerSuggestion[]>([]);
   const [history, setHistory] = useState<ScanHistoryItem[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -82,12 +84,14 @@ export function ScanPage() {
       const json = (await res.json()) as {
         result?: PlantScanResult;
         savedRecord?: ScanHistoryItem | null;
+        fertilizers?: FertilizerSuggestion[];
         error?: string;
       };
       if (!res.ok || !json.result) {
         throw new Error(json.error || t('errorGeneric'));
       }
       setActiveResult(json.result);
+      setFertilizers(json.fertilizers || []);
       if (json.savedRecord) {
         setHistory((prev) => [json.savedRecord!, ...prev.filter((item) => item.id !== json.savedRecord!.id)]);
       }
@@ -291,6 +295,7 @@ export function ScanPage() {
     setError('');
     setPreviewUrl(item.imageDataUrl);
     setActiveResult(item.result);
+    setFertilizers([]);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -607,6 +612,8 @@ export function ScanPage() {
               </div>
             </div>
           )}
+
+          {activeResult && activeResult.isPlantClear && <FertilizerCards suggestions={fertilizers} />}
 
           {/* Scan History */}
           <section className="bg-white rounded-3xl border border-emerald-950/10 p-5 sm:p-6">

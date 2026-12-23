@@ -24,8 +24,11 @@ import type {
   VapidKeysRecord,
 } from './types.ts';
 import { createSeedCropCatalog } from './cropCatalogSeed.ts';
+import { createSeedFertilizers } from './fertilizerCatalog.ts';
+import type { FertilizerProduct } from './types.ts';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+// DATA_DIR lets hosting put the database on a persistent disk (and tests use a copy).
+const DATA_DIR = path.resolve(process.cwd(), process.env.DATA_DIR?.trim() || 'data');
 const DB_FILE = path.join(DATA_DIR, 'urbankisan.json');
 
 let memoryDb: DatabaseSchema | null = null;
@@ -268,6 +271,7 @@ function createInitialSeedData(): DatabaseSchema {
     notifications: [],
     pushSubscriptions: [],
     sellProfitHistory: [],
+    fertilizers: createSeedFertilizers(),
   };
 }
 
@@ -307,9 +311,13 @@ function loadDbFromDisk(): DatabaseSchema {
       sellProfitHistory: Array.isArray(parsed.sellProfitHistory)
         ? parsed.sellProfitHistory
         : [],
+      fertilizers:
+        Array.isArray(parsed.fertilizers) && parsed.fertilizers.length > 0
+          ? parsed.fertilizers
+          : seed.fertilizers,
       vapidKeys: parsed.vapidKeys,
     };
-    if (needsCatalogSeed) {
+    if (needsCatalogSeed || !Array.isArray(parsed.fertilizers) || parsed.fertilizers.length === 0) {
       fs.writeFileSync(DB_FILE, JSON.stringify(memoryDb, null, 2), 'utf-8');
     }
     return memoryDb;
@@ -326,7 +334,7 @@ async function persistDb(db: DatabaseSchema): Promise<void> {
   writeQueue = writeQueue.then(async () => {
     await fs.promises.mkdir(DATA_DIR, { recursive: true });
     const tempPath = `${DB_FILE}.${crypto.randomBytes(6).toString('hex')}.tmp`;
-    await fs.promises.writeFile(tempPath, JSON.stringify(db, null, 2), 'utf-8');
+    await fs.promises.writeFile(tempPath, JSON.stringify(db), 'utf-8');
     await fs.promises.rename(tempPath, DB_FILE);
   });
   return writeQueue;
@@ -1226,4 +1234,38 @@ export function getAdminAnalyticsData(): AdminAnalyticsData {
     mostAskedQuestions,
     scansLast30Days,
   };
+}
+
+// ---------- Fertilizer & plant-care catalog ----------
+
+export function listFertilizers(includeInactive = false): FertilizerProduct[] {
+  const db = loadDbFromDisk();
+  return includeInactive ? [...db.fertilizers] : db.fertilizers.filter((item) => item.active !== false);
+}
+
+export async function upsertFertilizer(
+  params: Omit<FertilizerProduct, 'id' | 'slug' | 'updatedAt'> & { id?: string }
+): Promise<FertilizerProduct> {
+  const db = loadDbFromDisk();
+  const index = params.id ? db.fertilizers.findIndex((item) => item.id === params.id) : -1;
+  const slug = toCropSlug(params.name.en) || `fertilizer-${Date.now()}`;
+  const entry: FertilizerProduct = {
+    ...params,
+    id: index >= 0 ? db.fertilizers[index].id : `fert-${crypto.randomUUID()}`,
+    slug,
+    updatedAt: new Date().toISOString(),
+  };
+  if (index >= 0) db.fertilizers[index] = entry;
+  else db.fertilizers.unshift(entry);
+  await persistDb(db);
+  return entry;
+}
+
+export async function deleteFertilizer(id: string): Promise<boolean> {
+  const db = loadDbFromDisk();
+  const before = db.fertilizers.length;
+  db.fertilizers = db.fertilizers.filter((item) => item.id !== id);
+  if (db.fertilizers.length === before) return false;
+  await persistDb(db);
+  return true;
 }

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useVoiceAssistant, type VoiceState } from '../context/VoiceAssistantContext';
+import { isNativeApp } from '../native/platform';
 
 /**
  * Kisan voice assistant panel (homepage, /ask-ai and the "AI Copilot" dialog).
@@ -62,6 +64,11 @@ export function AskAiPage({ embedded = false }: { embedded?: boolean; showAvatar
               <p className="mt-1 text-xs font-semibold text-green-800">
                 {currentLanguage === 'te' ? 'తెలుగు' : currentLanguage === 'hi' ? 'हिन्दी' : 'English'}
               </p>
+              {isNativeApp && (
+                <Link to="/offline-ai" className="mt-1 inline-block text-xs font-semibold text-green-700 underline">
+                  ⚙️ Offline AI (works without internet)
+                </Link>
+              )}
               <p className={`font-medium text-green-900 ${embedded ? 'mt-1 text-xs leading-5' : 'mt-3 text-sm'}`}>
                 {active
                   ? 'మీ ప్రశ్న అడగండి, లేదా “కెమెరా తెరువు”, “ఫోటో తీయి”, “వాతావరణం” అని చెప్పండి. ముగించడానికి “బాయ్”, “ధన్యవాదాలు” లేదా “థ్యాంక్ యూ” అని చెప్పండి.'

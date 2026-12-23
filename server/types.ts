@@ -402,5 +402,39 @@ export interface DatabaseSchema {
   notifications: NotificationRecord[];
   pushSubscriptions: PushSubscriptionRecord[];
   sellProfitHistory: SellProfitHistoryRecord[];
+  fertilizers: FertilizerProduct[];
   vapidKeys?: VapidKeysRecord;
+}
+
+export type FertilizerCategory = 'organic' | 'bio' | 'chemical' | 'micronutrient' | 'pest_control';
+
+/** A fertilizer / plant-care product farmers can buy at a shop (admin-managed catalog). */
+export interface FertilizerProduct {
+  id: string;
+  slug: string;
+  name: LocalizedString;
+  category: FertilizerCategory;
+  /** e.g. "46-0-0" or "" for organic inputs. */
+  npk: string;
+  /** What it does, in simple words. */
+  description: LocalizedString;
+  /** General use for home growers; exact dose always from the product label. */
+  usage: LocalizedString;
+  /** Tags: problems (nitrogen, phosphorus, potassium, calcium, magnesium, pest, fungal, soil_health, flowering, seedling) and crop slugs or "all". */
+  goodFor: string[];
+  packSize: string;
+  priceMin: number;
+  priceMax: number;
+  /** e.g. "Government fixed MRP" or "Approximate shop price". */
+  priceNote: string;
+  imageUrl?: string;
+  safety?: LocalizedString;
+  active: boolean;
+  updatedAt: string;
+}
+
+export interface FertilizerSuggestion {
+  product: FertilizerProduct;
+  /** Why this product fits, in the farmer's language. */
+  reason: string;
 }

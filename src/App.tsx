@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, useEffect, type ReactNode } from 'react';
 import {
   BrowserRouter,
   Navigate,
@@ -12,29 +12,41 @@ import { AppShell } from './components/AppShell';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { VoiceAssistantProvider } from './context/VoiceAssistantContext';
-import { AdminAnalyticsPage } from './pages/AdminAnalyticsPage';
-import { AdminAnnouncementsPage } from './pages/AdminAnnouncementsPage';
-import { AdminCropsPage } from './pages/AdminCropsPage';
-import { AdminDashboard } from './pages/AdminDashboard';
-import { AdminFarmersPage } from './pages/AdminFarmersPage';
-import { AdminManagePricesPage } from './pages/AdminManagePricesPage';
 import { AskAiPage } from './pages/AskAiPage';
 import {
   AdminLoginPage,
   FarmerLoginPage,
   FarmerRegisterPage,
 } from './pages/AuthPages';
-import { CropDetailPage } from './pages/CropDetailPage';
-import { CropsPage } from './pages/CropsPage';
 import { FarmerDashboard } from './pages/FarmerDashboard';
 import { LandingPage } from './pages/LandingPage';
-import { NotificationsPage } from './pages/NotificationsPage';
-import { PricesPage } from './pages/PricesPage';
-import { ScanPage } from './pages/ScanPage';
-import { SellProfitPage } from './pages/SellProfitPage';
-import { SowAdvicePage } from './pages/SowAdvicePage';
-import { WeatherPage } from './pages/WeatherPage';
 import type { AppRoute } from './types';
+
+// Pages load only when opened, so the first screen appears faster on slow phones and networks.
+const AdminAnalyticsPage = lazy(() => import('./pages/AdminAnalyticsPage').then((m) => ({ default: m.AdminAnalyticsPage })));
+const AdminAnnouncementsPage = lazy(() => import('./pages/AdminAnnouncementsPage').then((m) => ({ default: m.AdminAnnouncementsPage })));
+const AdminCropsPage = lazy(() => import('./pages/AdminCropsPage').then((m) => ({ default: m.AdminCropsPage })));
+const AdminFertilizersPage = lazy(() => import('./pages/AdminFertilizersPage').then((m) => ({ default: m.AdminFertilizersPage })));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
+const AdminFarmersPage = lazy(() => import('./pages/AdminFarmersPage').then((m) => ({ default: m.AdminFarmersPage })));
+const AdminManagePricesPage = lazy(() => import('./pages/AdminManagePricesPage').then((m) => ({ default: m.AdminManagePricesPage })));
+const CropDetailPage = lazy(() => import('./pages/CropDetailPage').then((m) => ({ default: m.CropDetailPage })));
+const CropsPage = lazy(() => import('./pages/CropsPage').then((m) => ({ default: m.CropsPage })));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
+const OfflineAiPage = lazy(() => import('./pages/OfflineAiPage').then((m) => ({ default: m.OfflineAiPage })));
+const PricesPage = lazy(() => import('./pages/PricesPage').then((m) => ({ default: m.PricesPage })));
+const ScanPage = lazy(() => import('./pages/ScanPage').then((m) => ({ default: m.ScanPage })));
+const SellProfitPage = lazy(() => import('./pages/SellProfitPage').then((m) => ({ default: m.SellProfitPage })));
+const SowAdvicePage = lazy(() => import('./pages/SowAdvicePage').then((m) => ({ default: m.SowAdvicePage })));
+const WeatherPage = lazy(() => import('./pages/WeatherPage').then((m) => ({ default: m.WeatherPage })));
+
+function PageLoader() {
+  return (
+    <div className="flex min-h-[50vh] items-center justify-center" role="status" aria-label="Loading">
+      <div className="h-10 w-10 animate-spin rounded-full border-4 border-green-200 border-t-green-700" />
+    </div>
+  );
+}
 
 function PublicOnlyRoute({ children }: { children: ReactNode }) {
   const { isAuthenticated, user } = useAuth();
@@ -94,6 +106,7 @@ function AppRoutes() {
   return (
     <>
       <ScrollToTop />
+      <Suspense fallback={<PageLoader />}>
       <Routes>
         {/* Public Routes */}
         <Route
@@ -131,6 +144,8 @@ function AppRoutes() {
 
         {/* Public AI Assistant - login is not required */}
         <Route path="/ask-ai" element={<AskAiPage />} />
+        {/* On-phone AI settings (Android app) - works without login or internet */}
+        <Route path="/offline-ai" element={<OfflineAiPage />} />
 
         {/* Protected Farmer Routes */}
         <Route
@@ -232,6 +247,14 @@ function AppRoutes() {
           }
         />
         <Route
+          path="/admin/fertilizers"
+          element={
+            <ProtectedAdminRoute>
+              <AdminFertilizersPage />
+            </ProtectedAdminRoute>
+          }
+        />
+        <Route
           path="/admin/prices"
           element={
             <ProtectedAdminRoute>
@@ -259,6 +282,7 @@ function AppRoutes() {
         {/* Catch-all */}
         <Route path="*" element={<FallbackRoute />} />
       </Routes>
+      </Suspense>
     </>
   );
 }
