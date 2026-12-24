@@ -11,6 +11,7 @@ import { useLanguage } from '../context/LanguageContext';
 import type { ChatPerson, DirectMessage } from '../types';
 import { CHAT_TEXT, callLabel, formatClock, formatDayHeading, personSubtitle, personTitle } from '../utils/chatText';
 import { placeNameFor } from '../utils/geoLocation';
+import { clearChatNotification } from '../native/chatNotifications';
 import { directionsUrl } from '../utils/market';
 
 const PointMap = lazy(() => import('../components/PointMap'));
@@ -92,6 +93,7 @@ export function ConversationPage() {
   // This chat is on screen: its new messages are read straight away.
   useEffect(() => {
     setViewingConversation(id);
+    void clearChatNotification(id);
     return () => setViewingConversation(null);
   }, [id, setViewingConversation]);
 

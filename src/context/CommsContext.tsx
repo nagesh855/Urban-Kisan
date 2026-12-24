@@ -19,9 +19,14 @@ import {
   type ReactNode,
 } from 'react';
 import { Mic, MicOff, Phone, PhoneOff } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { App as NativeApp } from '@capacitor/app';
 import { useAuth } from './AuthContext';
 import { useLanguage } from './LanguageContext';
 import { apiSocketUrl } from '../offline/apiBridge';
+import { isNativeApp } from '../native/platform';
+import { clearIncomingCall, notifyIncomingCall, notifyNewMessage, startChatNotifications } from '../native/chatNotifications';
+import { messagePreview } from '../utils/chatText';
 import type { DirectMessage, LanguageCode } from '../types';
 
 export type ChatSocketEvent =
@@ -189,6 +194,11 @@ function startTone(kind: 'incoming' | 'ringback'): () => void {
 export function CommsProvider({ children }: { children: ReactNode }) {
   const { token, user, authFetch } = useAuth();
   const { language } = useLanguage();
+  const navigate = useNavigate();
+  const languageRef = useRef(language);
+  languageRef.current = language;
+  /** False while the Android app is in the background. */
+  const appActiveRef = useRef(true);
   const available = Boolean(token && user && (user.role === 'farmer' || user.role === 'buyer'));
   const myId = user?.id ?? null;
 
@@ -249,6 +259,7 @@ export function CommsProvider({ children }: { children: ReactNode }) {
     pendingSignalsRef.current = [];
     acceptedHereRef.current = false;
     if (remoteAudioRef.current) remoteAudioRef.current.srcObject = null;
+    void clearIncomingCall();
   }, []);
 
   /** Shows the "call ended" screen for a moment, then closes it. */
@@ -392,6 +403,7 @@ export function CommsProvider({ children }: { children: ReactNode }) {
     const current = callRef.current;
     if (!current || current.phase !== 'incoming') return;
     stopTone();
+    void clearIncomingCall();
     acceptedHereRef.current = true;
     updateCall({ ...current, phase: 'connecting' });
     void remoteAudioRef.current?.play().catch(() => {});
@@ -467,6 +479,15 @@ export function CommsProvider({ children }: { children: ReactNode }) {
             muted: false,
           });
           stopToneRef.current = startTone('incoming');
+          // App in the background: ring through an Android notification too.
+          if (!appActiveRef.current || document.hidden) {
+            const lang = languageRef.current;
+            void notifyIncomingCall(
+              String(event.conversationId || ''),
+              from.name || 'UrbanKisan',
+              CALL_TEXT[lang]?.incoming || CALL_TEXT.en.incoming
+            );
+          }
           return;
         }
         case 'call:ringing':
@@ -550,8 +571,13 @@ export function CommsProvider({ children }: { children: ReactNode }) {
         }
         if (event.type === 'message:new') {
           const { message, conversationId } = event as { message: DirectMessage; conversationId: string };
-          if (message && message.senderId !== myId && viewingRef.current !== conversationId) {
-            setUnreadCount((n) => n + 1);
+          const away = !appActiveRef.current || document.hidden;
+          if (message && message.senderId !== myId && (viewingRef.current !== conversationId || away)) {
+            if (viewingRef.current !== conversationId) setUnreadCount((n) => n + 1);
+            if (away) {
+              const fromName = typeof (event as { fromName?: unknown }).fromName === 'string' ? String((event as { fromName?: string }).fromName) : '';
+              void notifyNewMessage(conversationId, fromName, messagePreview(message, languageRef.current));
+            }
           }
         } else if (typeof event.type === 'string' && event.type.startsWith('call:')) {
           void handleCallEventRef.current(event as Record<string, unknown>);
@@ -579,8 +605,26 @@ export function CommsProvider({ children }: { children: ReactNode }) {
     };
     document.addEventListener('visibilitychange', onVisible);
 
+    // Android app: reconnect and refresh the moment it comes back to the front.
+    const nativeHandles: Array<Promise<{ remove: () => Promise<void> }>> = [];
+    if (isNativeApp) {
+      nativeHandles.push(
+        NativeApp.addListener('appStateChange', ({ isActive }) => {
+          appActiveRef.current = isActive;
+          if (!isActive) return;
+          if (!socketRef.current) {
+            window.clearTimeout(retryTimer);
+            connect();
+          } else {
+            refreshUnread();
+          }
+        })
+      );
+    }
+
     return () => {
       closedByUs = true;
+      nativeHandles.forEach((handle) => void handle.then((h) => h.remove()));
       document.removeEventListener('visibilitychange', onVisible);
       window.clearTimeout(retryTimer);
       window.clearInterval(pingTimer);
@@ -589,6 +633,21 @@ export function CommsProvider({ children }: { children: ReactNode }) {
       setConnected(false);
     };
   }, [available, token, myId, refreshUnread, send]);
+
+  // Android: ask for notification permission once and open the chat when one is tapped.
+  useEffect(() => {
+    if (!available || !isNativeApp) return;
+    let stop: (() => void) | null = null;
+    let cancelled = false;
+    void startChatNotifications((url) => navigate(url)).then((fn) => {
+      if (cancelled) fn();
+      else stop = fn;
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, [available, navigate]);
 
   // Signing out ends any call.
   useEffect(() => {

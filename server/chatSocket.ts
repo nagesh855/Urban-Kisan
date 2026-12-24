@@ -46,13 +46,14 @@ export function sendToUser(userId: string, event: Record<string, unknown>): void
 }
 
 /** Tells both people about a new chat message (the sender's other devices too). */
+const displayName = (user: UserRecord | undefined) => (user ? (user.role === 'buyer' && user.businessName ? user.businessName : user.name) : '');
+
 export function broadcastMessage(conversation: ConversationRecord, message: DirectMessageRecord): void {
-  const event = { type: 'message:new', conversationId: conversation.id, message };
+  // fromName lets the phone app show who wrote in its notification.
+  const event = { type: 'message:new', conversationId: conversation.id, message, fromName: displayName(findUserById(message.senderId)) };
   sendToUser(conversation.buyerId, event);
   sendToUser(conversation.farmerId, event);
 }
-
-const displayName = (user: UserRecord | undefined) => (user ? (user.role === 'buyer' && user.businessName ? user.businessName : user.name) : '');
 
 /** In-app + push notification for a farmer who is not in the app right now. */
 export async function notifyFarmerIfAway(farmerId: string, fromUser: UserRecord | undefined, kind: 'message' | 'missed_call', preview: string, conversationId: string): Promise<void> {
